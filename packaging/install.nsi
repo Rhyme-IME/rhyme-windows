@@ -1,4 +1,4 @@
-; rime-windows 安装程序，由 scripts/build.ps1 调用。
+; 韵（rhyme-windows）安装程序，由 scripts/build.ps1 调用。
 ; 不使用小狼毫自带的 output/install.nsi：它会删除 HKLM\SOFTWARE\Rime，并覆盖原版的启动项和卸载项。
 Unicode true
 ManifestDPIAware true
@@ -11,7 +11,7 @@ SetCompressor /SOLID lzma
 !include x64.nsh
 !include WinVer.nsh
 
-!define NAME "万象拼音"
+!define NAME "韵"
 !define KEY "Software\rime-windows"
 !define UNINSTALL "Software\Microsoft\Windows\CurrentVersion\Uninstall\rime-windows"
 !define TIP "Software\Microsoft\CTF\TIP\{A67B0BA5-D9FD-409B-953A-4F0CA576EDE9}"
@@ -29,8 +29,8 @@ VIAddVersionKey /LANG=2052 "FileVersion" "${VERSION}"
 VIAddVersionKey /LANG=2052 "ProductVersion" "${VERSION}"
 VIAddVersionKey /LANG=2052 "LegalCopyright" "GPL-3.0"
 
-!define MUI_ICON "${WEASEL}\resource\weasel.ico"
-!define MUI_UNICON "${WEASEL}\resource\weasel.ico"
+!define MUI_ICON "${WEASEL}\resource\rhyme.ico"
+!define MUI_UNICON "${WEASEL}\resource\rhyme.ico"
 !insertmacro MUI_PAGE_LICENSE "${WEASEL}\LICENSE.txt"
 !insertmacro MUI_PAGE_INSTFILES
 !define MUI_FINISHPAGE_TEXT "已打开的程序需要重新启动，才能使用新安装的版本。$\r$\n$\r$\n按 Win + 空格 切换到“${NAME}”。"
@@ -57,6 +57,11 @@ Section
     Sleep 800
   ${EndIf}
 
+  ; 设置程序正在运行时无法覆盖。
+  nsExec::Exec 'taskkill /IM RimeWindowsSettings.exe'
+  Sleep 300
+  nsExec::Exec 'taskkill /F /IM RimeWindowsSettings.exe'
+
   SetOverwrite on
   SetOutPath "$INSTDIR"
   ; DLL 由安装工具复制到系统目录并改名，正在使用的旧文件会移开，重启后删除。
@@ -66,6 +71,8 @@ Section
   File "/oname=RimeWindowsServer.exe" "${WEASEL}\output\WeaselServer.exe"
   File "/oname=RimeWindowsDeployer.exe" "${WEASEL}\output\WeaselDeployer.exe"
   File "/oname=RimeWindowsSetup.exe" "${WEASEL}\output\WeaselSetup.exe"
+  File "/oname=RimeWindowsSettings.exe" "${SETTINGS}"
+  File "THIRD_PARTY_NOTICES.txt"
   File "${WEASEL}\WeaselSetup\WeaselLanguageProfile.ps1"
   File "${WEASEL}\output\start_service.bat"
   File "${WEASEL}\output\stop_service.bat"
@@ -90,8 +97,8 @@ Section
   WriteRegStr HKLM "${UNINSTALL}" "DisplayName" "${NAME}"
   WriteRegStr HKLM "${UNINSTALL}" "DisplayIcon" '"$INSTDIR\RimeWindowsServer.exe"'
   WriteRegStr HKLM "${UNINSTALL}" "DisplayVersion" "${VERSION}"
-  WriteRegStr HKLM "${UNINSTALL}" "Publisher" "Sor85"
-  WriteRegStr HKLM "${UNINSTALL}" "URLInfoAbout" "https://github.com/Sor85/rime-windows"
+  WriteRegStr HKLM "${UNINSTALL}" "Publisher" "Rhyme-IME"
+  WriteRegStr HKLM "${UNINSTALL}" "URLInfoAbout" "https://github.com/Rhyme-IME/rhyme-windows"
   WriteRegStr HKLM "${UNINSTALL}" "UninstallString" '"$INSTDIR\uninstall.exe"'
   WriteRegStr HKLM "${UNINSTALL}" "QuietUninstallString" '"$INSTDIR\uninstall.exe" /S'
   WriteRegDWORD HKLM "${UNINSTALL}" "NoModify" 1
@@ -102,6 +109,10 @@ Section
   SetRegView 32
   WriteUninstaller "$INSTDIR\uninstall.exe"
 
+  ; 改名前的快捷方式。
+  Delete "$SMPROGRAMS\万象拼音设置.lnk"
+  CreateShortcut "$SMPROGRAMS\${NAME}设置.lnk" "$INSTDIR\RimeWindowsSettings.exe"
+
   DetailPrint "正在部署万象，约需几秒"
   ExecWait '"$INSTDIR\RimeWindowsDeployer.exe" /deploy'
   Exec '"$INSTDIR\RimeWindowsServer.exe"'
@@ -109,8 +120,10 @@ SectionEnd
 
 Section "Uninstall"
   SetShellVarContext all
+  nsExec::Exec 'taskkill /F /IM RimeWindowsSettings.exe'
   ExecWait '"$INSTDIR\RimeWindowsServer.exe" /quit'
   ExecWait '"$INSTDIR\RimeWindowsSetup.exe" /u'
+  Delete "$SMPROGRAMS\${NAME}设置.lnk"
   SetRegView 64
   DeleteRegKey HKLM "${UNINSTALL}"
   DeleteRegValue HKLM "${RUN}" "RimeWindowsServer"

@@ -12,7 +12,7 @@ cat > "$runner" <<PS
 \$root = "\$env:USERPROFILE\\Projects\\rime-windows"
 \$log = "\$env:TEMP\\rime-desktop.log"; \$done = "\$env:TEMP\\rime-desktop.done"
 Remove-Item \$log, \$done -ErrorAction SilentlyContinue
-\$command = "Set-Location '\$root'; & { & '.\\$script' $* } *>&1 | Out-File -Encoding utf8 '\$log'; Set-Content '\$done' \`\$LASTEXITCODE"
+\$command = "Set-Location '\$root'; & { try { & '.\\$script' $* } catch { \`\$_; \`\$_.ScriptStackTrace; \`\$global:LASTEXITCODE = 1 } } *>&1 | Out-File -Encoding utf8 '\$log'; Set-Content '\$done' \`\$LASTEXITCODE"
 \$encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes(\$command))
 \$action = New-ScheduledTaskAction -Execute powershell.exe -Argument "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -EncodedCommand \$encoded"
 \$principal = New-ScheduledTaskPrincipal -UserId (whoami) -LogonType Interactive -RunLevel Highest

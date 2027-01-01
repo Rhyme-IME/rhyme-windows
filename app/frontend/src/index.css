@@ -1,0 +1,107 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+
+/* 深浅色跟随系统。 */
+@custom-variant dark (@media (prefers-color-scheme: dark));
+
+@theme inline {
+    --font-heading: var(--font-sans);
+    --font-sans: 'Segoe UI Variable Text', 'Segoe UI', 'Microsoft YaHei UI', 'Microsoft YaHei', 'PingFang SC', system-ui, sans-serif;
+    --color-window: var(--window);
+    --color-layer: var(--layer);
+    --color-success: var(--success);
+    --color-ring: var(--ring);
+    --color-input: var(--input);
+    --color-border: var(--border);
+    --color-destructive: var(--destructive);
+    --color-accent-foreground: var(--accent-foreground);
+    --color-accent: var(--accent);
+    --color-muted-foreground: var(--muted-foreground);
+    --color-muted: var(--muted);
+    --color-secondary-foreground: var(--secondary-foreground);
+    --color-secondary: var(--secondary);
+    --color-primary-foreground: var(--primary-foreground);
+    --color-primary: var(--primary);
+    --color-popover-foreground: var(--popover-foreground);
+    --color-popover: var(--popover);
+    --color-card-foreground: var(--card-foreground);
+    --color-card: var(--card);
+    --color-foreground: var(--foreground);
+    --color-background: var(--background);
+    --radius-sm: calc(var(--radius) * 0.6);
+    --radius-md: calc(var(--radius) * 0.8);
+    --radius-lg: var(--radius);
+    --radius-xl: calc(var(--radius) * 1.4);
+    --radius-2xl: calc(var(--radius) * 1.8);
+    --radius-3xl: calc(var(--radius) * 2.2);
+    --radius-4xl: calc(var(--radius) * 2.6);
+}
+
+/* 取值参照 Windows 11 的“设置”。强调色由后台读取系统设置后写入 --accent-light 和 --accent-dark。 */
+:root {
+    --window: #f3f3f3;
+    --layer: rgb(255 255 255 / 50%);
+    --background: #ffffff;
+    --foreground: #1a1a1a;
+    --card: rgb(255 255 255 / 70%);
+    --card-foreground: #1a1a1a;
+    --popover: #fbfbfb;
+    --popover-foreground: #1a1a1a;
+    --primary: var(--accent-light, #0067c0);
+    --primary-foreground: #ffffff;
+    --secondary: rgb(255 255 255 / 70%);
+    --secondary-foreground: #1a1a1a;
+    --muted: rgb(0 0 0 / 4%);
+    --muted-foreground: #5f5f5f;
+    --accent: rgb(0 0 0 / 5%);
+    --accent-foreground: #1a1a1a;
+    --destructive: #c42b1c;
+    --success: #0f7b0f;
+    --border: rgb(0 0 0 / 8%);
+    --input: rgb(0 0 0 / 18%);
+    --ring: var(--primary);
+    --radius: 0.5rem;
+}
+
+@media (prefers-color-scheme: dark) {
+    :root {
+        --window: #202020;
+        --layer: rgb(58 58 58 / 30%);
+        --background: #272727;
+        --foreground: #ffffff;
+        --card: rgb(255 255 255 / 5%);
+        --card-foreground: #ffffff;
+        --popover: #2c2c2c;
+        --popover-foreground: #ffffff;
+        --primary: var(--accent-dark, #4cc2ff);
+        --primary-foreground: #000000;
+        --secondary: rgb(255 255 255 / 6%);
+        --secondary-foreground: #ffffff;
+        --muted: rgb(255 255 255 / 6%);
+        --muted-foreground: #c5c5c5;
+        --accent: rgb(255 255 255 / 7%);
+        --accent-foreground: #ffffff;
+        --destructive: #ff99a4;
+        --success: #6ccb5f;
+        --border: rgb(255 255 255 / 9%);
+        --input: rgb(255 255 255 / 20%);
+        --ring: var(--primary);
+    }
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html {
+    @apply font-sans;
+  }
+  body {
+    @apply bg-window text-[14px] leading-[20px] text-foreground select-none;
+  }
+  /* 在程序中打开时，底色由系统的云母材质提供。 */
+  html[data-native] body {
+    @apply bg-transparent;
+  }
+}

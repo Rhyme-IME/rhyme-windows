@@ -1,10 +1,11 @@
-# rime-windows
+# 韵（rhyme-windows）
 
-Windows 输入法。方案和进度见 `docs/plan.md`。
+Windows 输入法，中文名“韵”，英文名 Rhyme。方案和进度见 `docs/plan.md`。
 
 ## 目录
 
-- `vendor/weasel`：小狼毫的分支（`Sor85/weasel` 的 `product` 分支），Git 子模块。
+- `vendor/weasel`：小狼毫的分支（`Rhyme-IME/rhyme-weasel` 的 `product` 分支），Git 子模块。
+- `app`：设置程序（Go + Wails），由托盘和语言栏的“输入法设定”打开。`options` 读写选项，不依赖 Windows，可在 Mac 上测试；`frontend` 是界面。
 - `resources`：覆盖到万象目录中的文件，目前只有候选窗样式。
 - `packaging/install.nsi`：安装程序。
 - `scripts`：`setup-dev.ps1` 安装编译工具，`build.ps1` 编译并打包。`remote-*.sh` 在 Mac 上运行，操作 Windows 开发机（默认 `win11-dev`）。
@@ -17,11 +18,15 @@ Windows 输入法。方案和进度见 `docs/plan.md`。
 
 ```
 scripts/remote-build.sh
-scripts/remote-desktop.sh 'tests\coexist.ps1' -Ours '.\dist\rime-windows-0.1.0.exe' -Stock '..\weasel-0.18.0-installer.exe'
+scripts/remote-desktop.sh 'tests\coexist.ps1' -Ours '.\dist\rhyme-windows-0.1.0.exe' -Stock '..\weasel-0.18.0-installer.exe'
 scripts/remote-desktop.sh 'tests\shared-data.ps1'
 scripts/remote-desktop.sh 'tests\typing.ps1'
 scripts/remote-desktop.sh 'tests\appearance.ps1' -Name ours
+scripts/remote-desktop.sh 'tests\settings-apply.ps1'
+scripts/remote-desktop.sh 'tests\settings.ps1'
 ```
+
+改设置程序时，先在 `app` 中运行 `go test ./options && GOOS=windows go vet ./...`，在 `app/frontend` 中运行 `npm run lint && npm run build`。`npm run dev` 可在浏览器中用演示数据查看界面，地址加 `?locked`、`?broken` 或 `?fail` 查看各种异常状态。
 
 改了外观时，再用 `-Name microsoft` 和 `-Dark` 各截一次，与微软拼音对照。截图在开发机的 `captures` 中。
 
@@ -39,7 +44,16 @@ scripts/remote-desktop.sh 'tests\appearance.ps1' -Name ours
 - 仿微软拼音的候选窗在 `WeaselUI/NativeLayout.*` 和 `NativePanel.cpp`，尺寸从截图量得。启用条件见 `IsNativeLayout`，不满足时使用原版的布局和绘制。
 - 中英提示由服务端的窗口显示，按它所在位置的屏幕亮度选择黑或白。只在内存中计算，不保存画面。显示期间要重复判断：新打开的窗口可能还没有画完。
 - 大写锁定不直接转发给 librime，由 `_DeferCapsLock` 等到打字时再补发：两端状态不同时，RustDesk 会在每个按键前后各按一次大写锁定，而 librime 每次收到都会清空未上屏的内容。
-- 任务栏不会为第三方输入法的图标换色，所以黑白各有一套。“中”“英”随主题切换；“拼”由系统从注册信息读取，只在安装时按任务栏的深浅色选择。
+- 任务栏不会为第三方输入法的图标换色，所以黑白各有一套。“中”“英”随主题切换；“韵”由系统从注册信息读取，只在安装时按任务栏的深浅色选择。
 - `LanguageProfile` 的图标序号是 DLL 中的顺序，不是资源编号，在 `WeaselTSF.rc` 中增减图标时要检查 `TEXTSERVICE_ICON_INDEX_DARK`。
 - PowerShell 脚本必须带 BOM，否则 Windows PowerShell 会把中文读成乱码。
 - ssh 的会话没有桌面，涉及窗口、输入和截图的操作用 `remote-desktop.sh`。发送按键前要确认前台是测试窗口。
+- 设置界面的页面、选项名称和说明与 rhyme-mac 的 `Sources/SettingsWindow.swift` 一致，修改时两边都要检查。
+- 设置程序不另存一份选项，直接读写用户目录的配置文件，规则在 rhyme-webdav 的 `settings` 包。无法识别的写法不修改，界面上显示为禁用。
+- 读写选项前要先让输入法进入维护状态：在状态面板中切换的开关保存在它的内存里，会话结束时才写入 `user.yaml`，直接写会被覆盖。
+- 部署程序总是返回成功，是否出错看 librime 的错误日志，见 `engine.problemLog`。
+- `app` 引用 rhyme-webdav 的公共包，先推送那边的提交，再用 `go get` 更新。同时修改两边时，在本机用 `go.work` 引用旁边的目录，它不进入 git。
+- 界面上输入法自称“韵”，“万象”只指输入方案和词库。仓库和安装包叫 `rhyme-windows`，安装目录、数据目录、注册表、管道和进程名仍用 `rime-windows`：修改会留下旧的输入法和词库。
+- `yun.ico` 的字形取自微软雅黑，黑白各一套，没有底板；`rhyme.ico` 取自 `Rhyme-IME/.github` 的 `logo`，用于安装包和各程序。
+- `app/frontend/dist/.gitkeep` 必须保留，否则没有构建界面时 Go 代码无法编译。
+- 升级后任务栏和输入法列表可能仍显示旧的名称和图标，是系统的缓存，重新登录或重启资源管理器后更新。

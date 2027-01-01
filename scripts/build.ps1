@@ -95,6 +95,32 @@ if (-not (Test-Path "$wanxiang\version.txt") -or (Get-Content "$wanxiang\version
   Invoke-Checked '解压万象' { & 'C:\Program Files\7-Zip\7z.exe' x $archive "-o$wanxiang" -y -bso0 -bsp0 }
 }
 
+Step '编译设置程序'
+$settings = "$root\build\RimeWindowsSettings.exe"
+Push-Location "$root\app\frontend"
+try {
+  # 依赖没有变化时不重新安装。
+  $lock = (Get-FileHash package-lock.json).Hash
+  if (-not (Test-Path node_modules\.lock) -or (Get-Content node_modules\.lock) -ne $lock) {
+    Invoke-Checked '安装前端依赖' { npm.cmd ci --no-audit --no-fund --loglevel=error }
+    Set-Content node_modules\.lock $lock
+  }
+  Invoke-Checked '编译前端' { npm.cmd run build --silent -- --logLevel warn }
+  Set-Location "$root\app"
+  # 图标、高分屏声明和版本信息。图标的编号必须是 3，Wails 用它作为窗口图标。
+  $info = @{ FileDescription = '韵设置'; ProductName = '韵'; FileVersion = $product; ProductVersion = $product }
+  $resource = @{
+    RT_GROUP_ICON = @{ '#3' = @{ '0000' = 'settings.ico' } }
+    RT_MANIFEST = @{ '#1' = @{ '0409' = '../packaging/settings.manifest' } }
+    RT_VERSION = @{ '#1' = @{ '0000' = @{ fixed = @{ file_version = $product; product_version = $product }; info = @{ '0804' = $info } } } }
+  } | ConvertTo-Json -Depth 8
+  [IO.File]::WriteAllText("$root\build\winres.json", $resource, (New-Object Text.UTF8Encoding $false))
+  # 路径相对于 winres.json。
+  Copy-Item "$Source\resource\rhyme.ico" "$root\build\settings.ico"
+  Invoke-Checked '生成资源' { go.exe run github.com/tc-hib/go-winres@v0.3.3 make --arch amd64 --in "$root\build\winres.json" --out rsrc }
+  Invoke-Checked '编译设置程序' { go.exe build -trimpath -tags 'desktop,production' -ldflags "-s -w -H windowsgui -X main.version=$product" -o $settings . }
+} finally { Pop-Location }
+
 Step '生成安装包'
-Invoke-Checked '生成安装包' { & "${env:ProgramFiles(x86)}\NSIS\makensis.exe" /V2 /INPUTCHARSET UTF8 "/DVERSION=$product" "/DWEASEL=$Source" "/DWANXIANG=$wanxiang" "/DRESOURCES=$root\resources" "/DOUTPUT=$root\dist\rime-windows-$product.exe" "$root\packaging\install.nsi" }
-Step "完成：dist\rime-windows-$product.exe"
+Invoke-Checked '生成安装包' { & "${env:ProgramFiles(x86)}\NSIS\makensis.exe" /V2 /INPUTCHARSET UTF8 "/DVERSION=$product" "/DWEASEL=$Source" "/DWANXIANG=$wanxiang" "/DRESOURCES=$root\resources" "/DSETTINGS=$settings" "/DOUTPUT=$root\dist\rhyme-windows-$product.exe" "$root\packaging\install.nsi" }
+Step "完成：dist\rhyme-windows-$product.exe"

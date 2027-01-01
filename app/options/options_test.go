@@ -1,0 +1,193 @@
+package options
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/Rhyme-IME/rhyme-webdav/settings"
+)
+
+const wanxiangSchema = `switches:
+  - name: emoji
+  - name: english
+    reset: 1
+translator:
+  enable_user_dict: true
+  enable_completion: true
+speller:
+  initials: zyx/
+  algebra:
+    __patch:
+      - wanxiang_algebra:/base/全拼
+`
+
+func prepare(t *testing.T, custom map[string]string) Paths {
+	t.Helper()
+	paths := Paths{t.TempDir(), t.TempDir()}
+	weasel, err := os.ReadFile("../../resources/weasel.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, text := range map[string]string{
+		"wanxiang.schema.yaml":           wanxiangSchema,
+		"wanxiang_mixedcode.schema.yaml": "speller:\n  algebra:\n    __patch:\n      - wanxiang_algebra:/mixed/混合派生\n      - wanxiang_algebra:/mixed/全拼\n",
+		"wanxiang_reverse.schema.yaml":   "speller:\n  algebra:\n    __patch:\n      - wanxiang_algebra:/reverse/全拼\n      - wanxiang_algebra:/reverse/hspzn\n",
+		"default.yaml":                   "menu:\n  page_size: 6\nascii_composer:\n  switch_key:\n    Shift_L: commit_code\n    Shift_R: commit_code\n",
+		"weasel.yaml":                    string(weasel),
+	} {
+		if err := os.WriteFile(filepath.Join(paths.Shared, name), []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for name, text := range custom {
+		if err := os.WriteFile(filepath.Join(paths.User, name), []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return paths
+}
+
+// change 修改并写入，返回重新读取的选项。
+func change(t *testing.T, paths Paths, changes settings.Values) settings.Values {
+	t.Helper()
+	current, err := Load(paths)
+	if err != nil {
+		t.Fatal(err)
+	}
+	files, err := current.Apply(changes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := Replace(paths.User, files); err != nil {
+		t.Fatal(err)
+	}
+	if current, err = Load(paths); err != nil {
+		t.Fatal(err)
+	}
+	return current.Values()
+}
+
+func text(t *testing.T, paths Paths, name string) string {
+	t.Helper()
+	data, err := os.ReadFile(filepath.Join(paths.User, name))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(data)
+}
+
+func Test默认值(t *testing.T) {
+	current, err := Load(prepare(t, nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	values := current.Values()
+	for key, want := range map[string]string{
+		"scheme": "全拼", "personal_dictionary": "true", "switch_key": "both", "remembers_mode": "true",
+		"renderer": "native", "theme": "system", "layout": "horizontal", "font_size": "14", "hint": "true", "hint_size": "20",
+		"page_size": "6", "fuzzy/nl": "false",
+	} {
+		if values[key] != want {
+			t.Errorf("%s 是 %q，应为 %q", key, values[key], want)
+		}
+	}
+}
+
+func Test每一项都能修改并读回(t *testing.T) {
+	paths := prepare(t, nil)
+	for _, change_ := range []settings.Values{
+		{"scheme": "小鹤双拼", "fuzzy/z_zh": "true"},
+		{"personal_dictionary": "false", "user_predict": "off"},
+		{"switch_key": "left"}, {"switch_key": "right"}, {"switch_key": "none"}, {"switch_key": "both"},
+		{"remembers_mode": "false"}, {"remembers_mode": "true"},
+		{"theme": "dark"}, {"theme": "light"}, {"layout": "vertical"}, {"font_size": "20"},
+		{"renderer": "classic"}, {"font_size": "12"}, {"theme": "system"}, {"renderer": "native"},
+		{"hint": "false", "hint_size": "32"},
+	} {
+		values := change(t, paths, change_)
+		for key, want := range change_ {
+			if values[key] != want {
+				t.Errorf("%s 是 %q，应为 %q", key, values[key], want)
+			}
+		}
+	}
+	// 换绘制方式时，字号的单位不同，恢复为默认值。
+	if values := change(t, paths, settings.Values{"renderer": "classic"}); values["font_size"] != "11" || values["theme"] != "system" {
+		t.Error(values)
+	}
+}
+
+func Test双拼同时修改三个方案(t *testing.T) {
+	paths := prepare(t, nil)
+	change(t, paths, settings.Values{"scheme": "自然码", "fuzzy/nl": "true"})
+	for name, want := range map[string]string{
+		"wanxiang.custom.yaml":           "- wanxiang_algebra:/模糊音_nl\n      - wanxiang_algebra:/base/自然码\n",
+		"wanxiang_mixedcode.custom.yaml": "- wanxiang_algebra:/mixed/混合派生\n      - wanxiang_algebra:/mixed/自然码\n",
+		"wanxiang_reverse.custom.yaml":   "- wanxiang_algebra:/reverse/自然码\n      - wanxiang_algebra:/reverse/hspzn\n",
+	} {
+		if !strings.Contains(text(t, paths, name), want) {
+			t.Errorf("%s：\n%s", name, text(t, paths, name))
+		}
+	}
+}
+
+func Test保留手写的内容(t *testing.T) {
+	paths := prepare(t, map[string]string{
+		"weasel.custom.yaml":  "# 我的皮肤\npatch:\n  style/font_point: 18  # 大一点\n  style/margin: 3\n",
+		"default.custom.yaml": "patch:\n  ascii_composer/switch_key/Shift_L: inline_ascii\n",
+	})
+	change(t, paths, settings.Values{"font_size": "16", "switch_key": "left"})
+	got := text(t, paths, "weasel.custom.yaml")
+	for _, want := range []string{"# 我的皮肤\n", "style/font_point: 16  # 大一点\n", "style/margin: 3\n"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("缺少 %q：\n%s", want, got)
+		}
+	}
+	if got := text(t, paths, "default.custom.yaml"); !strings.Contains(got, "Shift_L: inline_ascii") || !strings.Contains(got, "Shift_R: noop") {
+		t.Error(got)
+	}
+}
+
+func Test无法识别的写法不能修改(t *testing.T) {
+	paths := prepare(t, map[string]string{
+		"weasel.custom.yaml":           "patch:\n  style/color_scheme: my_scheme\n",
+		"wanxiang_reverse.custom.yaml": "patch:\n  speller/algebra:\n    - xform/a/b/\n",
+		"default.custom.yaml":          "patch:\n  ascii_composer: {}\n",
+	})
+	current, err := Load(paths)
+	if err != nil {
+		t.Fatal(err)
+	}
+	values := current.Values()
+	for _, key := range []string{"scheme", "renderer", "theme", "font_size", "switch_key"} {
+		if value, ok := values[key]; ok {
+			t.Errorf("%s 不应能修改，得到 %q", key, value)
+		}
+		if _, err := current.Apply(settings.Values{key: "x"}); err == nil {
+			t.Errorf("%s 应返回错误", key)
+		}
+	}
+	if _, ok := values["fuzzy/nl"]; !ok {
+		t.Error("模糊音不受其他方案影响")
+	}
+}
+
+func Test写入失败时恢复(t *testing.T) {
+	directory := t.TempDir()
+	path := filepath.Join(directory, "a")
+	if err := os.WriteFile(path, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	// 目标是非空目录，无法替换。
+	if err := os.MkdirAll(filepath.Join(directory, "b", "c"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := Replace(directory, map[string][]byte{"a": []byte("new"), "b": []byte("new")}); err == nil {
+		t.Fatal("应返回错误")
+	}
+	if data, err := os.ReadFile(path); err != nil || len(data) != 0 {
+		t.Error("应恢复为原来的空文件", string(data), err)
+	}
+}

@@ -6,3 +6,8 @@
 captures/
 *.gram
 *.userdb/
+node_modules/
+/app/frontend/dist/*
+!/app/frontend/dist/.gitkeep
+/app/*.syso
+/go.work*

@@ -1,7 +1,8 @@
 # 候选窗的默认样式，安装时代替万象自带的 weasel.yaml。颜色按 BGR 排列，不是 RGB。
 # 横排、行内编码并设置了翻页颜色时，使用与微软拼音相同的布局（NativeLayout.h）：
 # 尺寸写在代码里，字号以像素为单位，nextpage_color 是可以翻页的箭头，prevpage_color 是不能翻页的箭头。
-# 用户的修改写在用户目录的 weasel.custom.yaml，不改这个文件。
+# weasel_light 和 weasel_dark 没有翻页颜色，用小狼毫原来的布局，字号以磅为单位。
+# 用户的修改写在用户目录的 weasel.custom.yaml，不改这个文件。设置界面会读写其中一部分，见 app/options。
 config_version: "1"
 
 show_notifications: true
@@ -83,3 +84,29 @@ preset_color_schemes:
     hilited_mark_color: 0xffc24c
     nextpage_color: 0xffffff
     prevpage_color: 0x606060
+  weasel_light:
+    name: "小狼毫浅色"
+    back_color: 0xf9f9f9
+    border_color: 0x0f000000
+    text_color: 0x1a1a1a
+    candidate_text_color: 0x1a1a1a
+    hilited_candidate_text_color: 0x1a1a1a
+    label_color: 0x5f5f5f
+    hilited_label_color: 0x5b5b5b
+    comment_text_color: 0x666666
+    hilited_comment_text_color: 0x666666
+    hilited_candidate_back_color: 0xf0f0f0
+    hilited_mark_color: 0xc06700
+  weasel_dark:
+    name: "小狼毫深色"
+    back_color: 0x2c2c2c
+    border_color: 0x33000000
+    text_color: 0xffffff
+    candidate_text_color: 0xffffff
+    hilited_candidate_text_color: 0xffffff
+    label_color: 0xcfcfcf
+    hilited_label_color: 0xd2d2d2
+    comment_text_color: 0xa0a0a0
+    hilited_comment_text_color: 0xa0a0a0
+    hilited_candidate_back_color: 0x383838
+    hilited_mark_color: 0xffc24c
