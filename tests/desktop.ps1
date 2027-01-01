@@ -54,6 +54,8 @@ function Press($vk) {
   if ([Native]::ForegroundProcess() -ne $script:target) { throw '测试窗口不在前台，已停止发送按键' }
   [Native]::Key($vk, $false); Start-Sleep -Milliseconds 25; [Native]::Key($vk, $true); Start-Sleep -Milliseconds 45
 }
+function Press-Wrapped($vk) { Press 0x14; Press $vk; Press 0x14 }
+function Type-Wrapped($text) { foreach ($c in $text.ToUpper().ToCharArray()) { Press-Wrapped ([uint16][char]$c) } }
 function Type-Letters($text) { foreach ($c in $text.ToUpper().ToCharArray()) { Press ([uint16][char]$c) } }
 function Capture($name) {
   $bounds = [Windows.Forms.SystemInformation]::VirtualScreen

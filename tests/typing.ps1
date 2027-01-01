@@ -27,6 +27,20 @@ foreach ($case in @('ours', 64), @('ours', 32), @('stock', 64), @('ours', 64)) {
     Press 0xA0; Type-Letters 'shijie'; Press 0x20
     $text = Read-Text $output
     Check "$label Shift 切回中文" ($text -like '*世界') "[$text]"
+    # 两端的大写锁定不一致时，RustDesk 在每个按键前后各按一次大写锁定。
+    Press 0x14
+    Type-Wrapped 'nihao'; Press-Wrapped 0x20
+    $text = Read-Text $output
+    Check "$label RustDesk 输入中文" ($text -like '*世界你好') "[$text]"
+    Press-Wrapped 0xA0; Type-Wrapped 'abc'
+    $text = Read-Text $output
+    Check "$label RustDesk 输入英文" ($text -clike '*你好abc') "[$text]"
+    Press 0xA0; Type-Letters 'def'
+    $text = Read-Text $output
+    Check "$label 大写锁定输入大写" ($text -clike '*你好abcDEF') "[$text]"
+    Press 0x14; Type-Letters 'nihao'; Press 0x20
+    $text = Read-Text $output
+    Check "$label 关闭大写锁定后恢复中文" ($text -clike '*abcDEF你好') "[$text]"
   }
 }
 Write-Host "结果：$script:failures 项失败"

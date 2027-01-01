@@ -38,6 +38,7 @@ scripts/remote-desktop.sh 'tests\appearance.ps1' -Name ours
 - 候选窗由各个程序里的 DLL 绘制，改了绘制代码后，要重新启动测试用的程序。
 - 仿微软拼音的候选窗在 `WeaselUI/NativeLayout.*` 和 `NativePanel.cpp`，尺寸从截图量得。启用条件见 `IsNativeLayout`，不满足时使用原版的布局和绘制。
 - 中英提示由服务端的窗口显示，按它所在位置的屏幕亮度选择黑或白。只在内存中计算，不保存画面。显示期间要重复判断：新打开的窗口可能还没有画完。
+- 大写锁定不直接转发给 librime，由 `_DeferCapsLock` 等到打字时再补发：两端状态不同时，RustDesk 会在每个按键前后各按一次大写锁定，而 librime 每次收到都会清空未上屏的内容。
 - 任务栏不会为第三方输入法的图标换色，所以黑白各有一套。“中”“英”随主题切换；“拼”由系统从注册信息读取，只在安装时按任务栏的深浅色选择。
 - `LanguageProfile` 的图标序号是 DLL 中的顺序，不是资源编号，在 `WeaselTSF.rc` 中增减图标时要检查 `TEXTSERVICE_ICON_INDEX_DARK`。
 - PowerShell 脚本必须带 BOM，否则 Windows PowerShell 会把中文读成乱码。
