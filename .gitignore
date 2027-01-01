@@ -1,0 +1,8 @@
+.DS_Store
+.env
+.env.*
+/build/
+/dist/
+captures/
+*.gram
+*.userdb/

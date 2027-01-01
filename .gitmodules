@@ -1,0 +1,4 @@
+[submodule "vendor/weasel"]
+	path = vendor/weasel
+	url = https://github.com/Sor85/weasel.git
+	branch = product
