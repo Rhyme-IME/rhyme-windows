@@ -1,5 +1,6 @@
-# 候选窗的默认样式，安装时代替万象自带的 weasel.yaml。
-# 浅色来自 https://github.com/Sor85/RimeWinSkin。颜色按 BGR 排列，不是 RGB。
+# 候选窗的默认样式，安装时代替万象自带的 weasel.yaml。颜色按 BGR 排列，不是 RGB。
+# 横排、行内编码并设置了翻页颜色时，使用与微软拼音相同的布局（NativeLayout.h）：
+# 尺寸写在代码里，字号以像素为单位，nextpage_color 是可以翻页的箭头，prevpage_color 是不能翻页的箭头。
 # 用户的修改写在用户目录的 weasel.custom.yaml，不改这个文件。
 config_version: "1"
 
@@ -11,11 +12,11 @@ style:
   color_scheme: windows_11_light
   color_scheme_dark: windows_11_dark
   font_face: "Microsoft YaHei UI, Microsoft YaHei, Segoe UI Emoji, Segoe UI Symbol, SimSun-ExtB"
-  font_point: 11
+  font_point: 14
   label_font_face: "Segoe UI Variable Text, Segoe UI, Microsoft YaHei UI"
-  label_font_point: 11
+  label_font_point: 15
   comment_font_face: "Microsoft YaHei UI, Microsoft YaHei, Segoe UI"
-  comment_font_point: 10
+  comment_font_point: 12
   label_format: "%s"
   mark_text: ""
   horizontal: true
@@ -48,15 +49,14 @@ style:
     hilited_corner_radius: 4
     corner_radius: 8
     shadow_offset_x: 0
-    shadow_offset_y: 5
-    shadow_radius: 8
+    shadow_offset_y: 0
+    shadow_radius: 0
 
 preset_color_schemes:
   windows_11_light:
     name: "Windows 11 浅色"
     back_color: 0xf9f9f9
-    border_color: 0x15000000
-    shadow_color: 0x1c000000
+    border_color: 0x0f000000
     text_color: 0x1a1a1a
     candidate_text_color: 0x1a1a1a
     hilited_candidate_text_color: 0x1a1a1a
@@ -66,17 +66,20 @@ preset_color_schemes:
     hilited_comment_text_color: 0x666666
     hilited_candidate_back_color: 0xf0f0f0
     hilited_mark_color: 0xc06700
+    nextpage_color: 0x1a1a1a
+    prevpage_color: 0xaaaaaa
   windows_11_dark:
     name: "Windows 11 深色"
     back_color: 0x2c2c2c
     border_color: 0x33000000
-    shadow_color: 0x40000000
     text_color: 0xffffff
     candidate_text_color: 0xffffff
     hilited_candidate_text_color: 0xffffff
-    label_color: 0xc5c5c5
-    hilited_label_color: 0xc5c5c5
+    label_color: 0xcfcfcf
+    hilited_label_color: 0xd2d2d2
     comment_text_color: 0xa0a0a0
     hilited_comment_text_color: 0xa0a0a0
     hilited_candidate_back_color: 0x383838
     hilited_mark_color: 0xffc24c
+    nextpage_color: 0xffffff
+    prevpage_color: 0x606060

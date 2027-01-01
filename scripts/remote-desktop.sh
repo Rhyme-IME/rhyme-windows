@@ -18,7 +18,7 @@ Remove-Item \$log, \$done -ErrorAction SilentlyContinue
 \$principal = New-ScheduledTaskPrincipal -UserId (whoami) -LogonType Interactive -RunLevel Highest
 Register-ScheduledTask -TaskName rime-desktop -Action \$action -Principal \$principal -Force | Out-Null
 Start-ScheduledTask rime-desktop
-\$deadline = (Get-Date).AddMinutes(20)
+\$deadline = (Get-Date).AddSeconds(${RIME_DESKTOP_TIMEOUT:-1200})
 while (-not (Test-Path \$done) -and (Get-Date) -lt \$deadline) { Start-Sleep -Milliseconds 500 }
 Get-Content \$log -Encoding UTF8 -ErrorAction SilentlyContinue
 \$code = if (Test-Path \$done) { [int]"0\$(Get-Content \$done)" } else { Stop-ScheduledTask rime-desktop; Write-Output '超时'; 124 }

@@ -20,3 +20,5 @@ powershell -ExecutionPolicy Bypass -File scripts\build.ps1       # 生成 dist\r
 ## 许可
 
 GPL-3.0，与[小狼毫](https://github.com/rime/weasel)相同。librime 为 BSD-3-Clause，万象拼音为 CC BY 4.0。
+
+“中”“英”图标取自 Windows 自带的微软拼音，归微软所有，不在 GPL-3.0 许可范围内。“拼”图标来自 [RimeWinIcon](https://github.com/Sor85/RimeWinIcon)，为 MIT。

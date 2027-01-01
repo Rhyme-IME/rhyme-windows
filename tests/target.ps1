@@ -1,5 +1,5 @@
 ﻿# typing.ps1 使用的输入窗口：把文本框的内容实时写入文件。
-param([string]$Output, [Parameter(Mandatory)][guid]$Clsid, [Parameter(Mandatory)][guid]$Profile, [int]$X = 200)
+param([string]$Output, [Parameter(Mandatory)][guid]$Clsid, [Parameter(Mandatory)][guid]$Profile, [int]$Y = 200, [string]$Background = "White")
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 Add-Type -TypeDefinition @'
 using System;
@@ -10,14 +10,16 @@ interface ITfInputProcessorProfileMgr {
 }
 [ComImport, Guid("33C53A50-F456-4884-B049-85FD643ECFED")] class InputProcessorProfiles { }
 public static class Ime {
-  // 1 是文字服务；0x40000000 只对当前会话生效，不改用户的默认输入法。
+  // 1 是文字服务；0x20000000 只对当前会话生效，不改用户的默认输入法。
   public static int Activate(Guid clsid, Guid profile) {
-    return ((ITfInputProcessorProfileMgr)new InputProcessorProfiles()).ActivateProfile(1, 0x0804, ref clsid, ref profile, IntPtr.Zero, 0x40000000);
+    return ((ITfInputProcessorProfileMgr)new InputProcessorProfiles()).ActivateProfile(1, 0x0804, ref clsid, ref profile, IntPtr.Zero, 0x20000000);
   }
 }
 '@
-$form = New-Object Windows.Forms.Form -Property @{ Text = "rime-windows 测试 $([IntPtr]::Size * 8) 位"; StartPosition = 'Manual'; Location = "$X,200"; Size = '700,320'; TopMost = $true }
+$form = New-Object Windows.Forms.Form -Property @{ Text = "rime-windows 测试 $([IntPtr]::Size * 8) 位"; StartPosition = 'Manual'; Location = "200,$Y"; Size = '700,320'; TopMost = $true }
 $box = New-Object Windows.Forms.TextBox -Property @{ Multiline = $true; Dock = 'Fill'; Font = New-Object Drawing.Font('Microsoft YaHei UI', 14) }
+$box.BackColor = $Background
+if ($box.BackColor.GetBrightness() -lt 0.5) { $box.ForeColor = 'White' }
 $form.Controls.Add($box)
 $save = { [IO.File]::WriteAllText($Output, $box.Text) }
 $box.Add_TextChanged($save)
