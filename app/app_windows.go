@@ -15,8 +15,10 @@ import (
 	"time"
 
 	"github.com/Rhyme-IME/rhyme-webdav/logs"
+	"github.com/Rhyme-IME/rhyme-webdav/rime"
 	"github.com/Rhyme-IME/rhyme-webdav/settings"
 	"github.com/Rhyme-IME/rhyme-windows/app/options"
+	"github.com/Rhyme-IME/rhyme-windows/app/update"
 	"github.com/wailsapp/wails/v2/pkg/runtime"
 	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/registry"
@@ -37,8 +39,14 @@ type App struct {
 	// mutex 保证读写选项和部署不同时进行。
 	mutex sync.Mutex
 	timer *time.Timer
-	// isPending 表示已写入、还没有部署。
+	// isPending 表示已写入、还没有部署。其间一直持有 release 对应的锁，后台不会同时合并或部署。
 	isPending bool
+	release   func()
+
+	// stopTask 取消正在进行的同步或更新，tasks 等待它结束。
+	taskContext context.Context
+	stopTask    context.CancelFunc
+	tasks       sync.WaitGroup
 }
 
 // State 是界面显示的全部内容。
@@ -50,31 +58,63 @@ type State struct {
 	Wanxiang string           `json:"wanxiang"`
 	HasModel bool             `json:"hasModel"`
 	Plugins  []options.Plugin `json:"plugins"`
+	Sync     SyncState        `json:"sync"`
+	// Synced 是与其他设备一致的选项。
+	Synced     []string `json:"synced"`
+	AutoUpdate bool     `json:"autoUpdate"`
+	Updates    updates  `json:"updates"`
+	// Previous 是可以退回的万象版本，没有时为空。
+	Previous string `json:"previous"`
 	// Accent 是系统强调色，依次用于浅色和深色。
 	Accent []string `json:"accent"`
 	Page   string   `json:"page"`
 }
 
-// Status 是正在进行的操作或结果，由 status 事件发送。
-type Status struct {
-	Step      string `json:"step"`
-	Text      string `json:"text"`
-	IsFailure bool   `json:"isFailure"`
+// SyncState 是同步页面显示的内容，不包含密码。
+type SyncState struct {
+	Server           string   `json:"server"`
+	Username         string   `json:"username"`
+	Directory        string   `json:"directory"`
+	AutoSync         bool     `json:"autoSync"`
+	SyncsSettings    bool     `json:"syncsSettings"`
+	SyncsClipboard   bool     `json:"syncsClipboard"`
+	ClipboardProblem string   `json:"clipboardProblem"`
+	Name             string   `json:"name"`
+	Device           string   `json:"device"`
+	Last             *outcome `json:"last"`
 }
 
-func newApp(engine engine, page string) *App { return &App{engine: engine, page: page} }
+// Status 是正在进行的操作或结果，由 status 事件发送。
+type Status struct {
+	Step string `json:"step"`
+	// Progress 在 0 到 1 之间，无法得知时为 0。
+	Progress  float64 `json:"progress"`
+	Text      string  `json:"text"`
+	IsFailure bool    `json:"isFailure"`
+}
+
+func newApp(engine engine, page string) *App {
+	ctx, cancel := context.WithCancel(context.Background())
+	return &App{engine: engine, page: page, taskContext: ctx, stopTask: cancel}
+}
 
 func (a *App) start(ctx context.Context) {
 	a.ctx = ctx
 	slog.Info("打开设置", "版本", version)
 	a.mutex.Lock()
 	defer a.mutex.Unlock()
-	a.engine.pause()
-	a.engine.resume()
+	// 后台正在合并或部署时，开关已经写入文件。
+	if release, err := acquire(engineLock, 0); err == nil {
+		defer release()
+		a.engine.pause()
+		a.engine.resume()
+	}
 }
 
-// stop 在退出前完成还没有开始的部署。
+// stop 在退出前完成还没有开始的部署，并等正在切换的版本切换完。
 func (a *App) stop(context.Context) {
+	a.stopTask()
+	a.tasks.Wait()
 	a.mutex.Lock()
 	defer a.mutex.Unlock()
 	if a.timer != nil {
@@ -95,12 +135,30 @@ func (a *App) state() State {
 		Values: settings.Values{}, Version: version, Wanxiang: a.engine.wanxiangVersion(),
 		HasModel: a.engine.hasModel(), Plugins: options.LoadPlugins(a.engine.paths.Shared), Accent: accentColors(), Page: a.page,
 	}
+	config, err := a.engine.loadPreferences()
+	if err != nil {
+		state.Problem = err.Error()
+	}
+	state.Sync = SyncState{
+		Server: config.Server, Username: config.Username, Directory: config.Directory,
+		AutoSync: config.AutoSync, SyncsSettings: config.SyncsSettings, SyncsClipboard: config.SyncsClipboard,
+		ClipboardProblem: a.engine.clipboardProblem(), Name: a.engine.deviceName(), Last: a.engine.lastSync(),
+	}
+	if installation, err := rime.ReadInstallation(a.engine.paths.User); err == nil {
+		state.Sync.Device = installation.ID
+	}
+	state.AutoUpdate, state.Updates = config.AutoUpdate, a.engine.availableUpdates()
+	if previous := a.engine.library().Previous(a.engine.paths.Shared); previous != "" {
+		state.Previous = update.Version(previous)
+	}
+	state.Synced = []string{}
 	current, err := options.Load(a.engine.paths)
 	if err != nil {
 		state.Problem = err.Error()
 		return state
 	}
 	state.Values = current.Values()
+	state.Synced = a.engine.syncedOptions(config, state.Values)
 	return state
 }
 
@@ -108,6 +166,9 @@ func (a *App) state() State {
 func (a *App) Change(changes settings.Values) (State, error) {
 	a.mutex.Lock()
 	defer a.mutex.Unlock()
+	if err := a.hold(); err != nil {
+		return a.state(), err
+	}
 	a.engine.pause()
 	err := func() error {
 		current, err := options.Load(a.engine.paths)
@@ -123,6 +184,7 @@ func (a *App) Change(changes settings.Values) (State, error) {
 	if err != nil {
 		if !a.isPending {
 			a.engine.resume()
+			a.unhold()
 		}
 		slog.Error("没有保存选项", "错误", err)
 		return a.state(), err
@@ -144,8 +206,142 @@ func (a *App) Change(changes settings.Values) (State, error) {
 func (a *App) Deploy() {
 	a.mutex.Lock()
 	defer a.mutex.Unlock()
+	if err := a.hold(); err != nil {
+		a.emit(Status{Text: err.Error(), IsFailure: true})
+		return
+	}
 	a.isPending = true
 	a.deployPending()
+}
+
+// hold 取得修改配置和部署的锁，已经持有时不重复取得。
+func (a *App) hold() error {
+	if a.release != nil {
+		return nil
+	}
+	release, err := acquire(engineLock, 15*time.Second)
+	a.release = release
+	return err
+}
+
+func (a *App) unhold() {
+	if a.release != nil {
+		a.release()
+		a.release = nil
+	}
+}
+
+// Connect 测试连接后保存服务器和账号。密码留空时沿用已保存的。
+func (a *App) Connect(form connection) (State, error) {
+	return a.withEngine(func(e engine) error { return e.saveConnection(form) })
+}
+
+// Disconnect 移除服务器账号，词库和服务器上的文件都保留。
+func (a *App) Disconnect() (State, error) { return a.withEngine(engine.disconnect) }
+
+// Rename 修改本机在其他设备上显示的名称。
+func (a *App) Rename(name string) (State, error) {
+	return a.withEngine(func(e engine) error { return e.rename(name) })
+}
+
+// SetPreference 修改同步和更新的开关，由后台程序读取。
+func (a *App) SetPreference(name string, isOn bool) (State, error) {
+	return a.withEngine(func(e engine) error {
+		config, err := e.loadPreferences()
+		if err != nil {
+			return err
+		}
+		switch name {
+		case "autoSync":
+			config.AutoSync = isOn
+		case "syncsSettings":
+			config.SyncsSettings = isOn
+		case "syncsClipboard":
+			if isOn && isRunning("RimeSync.exe") {
+				return errors.New("RimeSync 正在运行，两者不能同时同步剪贴板，需要先退出 RimeSync")
+			}
+			config.SyncsClipboard = isOn
+		case "autoUpdate":
+			config.AutoUpdate = isOn
+		default:
+			return fmt.Errorf("没有选项 %s", name)
+		}
+		slog.Info("已修改同步或更新选项", "项目", name, "打开", isOn)
+		return e.savePreferences(config)
+	})
+}
+
+// withEngine 执行需要联网或修改设置的操作，期间不阻塞界面读取状态。
+func (a *App) withEngine(work func(engine) error) (State, error) {
+	a.mutex.Lock()
+	current := a.engine
+	a.mutex.Unlock()
+	err := work(current)
+	if err != nil {
+		slog.Error("操作失败", "错误", err)
+	}
+	return a.Load(), err
+}
+
+// Run 执行 tasks 中的一项操作，用 status 事件报告进度，完成后返回新的状态。
+func (a *App) Run(name string) (State, error) {
+	a.tasks.Add(1)
+	defer a.tasks.Done()
+	a.mutex.Lock()
+	// 刚修改的选项先部署，否则要等它释放锁。
+	a.deployPending()
+	current := a.engine
+	a.mutex.Unlock()
+	text, err := current.runTask(a.taskContext, name, func(step string, value float64) { a.emit(Status{Step: step, Progress: value}) })
+	a.reloadEngine()
+	if err != nil {
+		if !errors.Is(err, errBusy) {
+			slog.Error("操作失败", "错误", err)
+		}
+		a.emit(Status{})
+		return a.Load(), err
+	}
+	a.emit(Status{Text: text})
+	return a.Load(), nil
+}
+
+// SyncChanged 在离开选项页面时同步万象设置，没有改动时不联网。正在进行其他操作时留给下一次自动同步。
+func (a *App) SyncChanged() (State, error) {
+	a.tasks.Add(1)
+	defer a.tasks.Done()
+	a.mutex.Lock()
+	a.deployPending()
+	current := a.engine
+	a.mutex.Unlock()
+	release, err := acquire(taskLock, 0)
+	if err != nil {
+		return a.Load(), nil
+	}
+	defer release()
+	hasStarted := false
+	err = current.syncChangedSettings(a.taskContext, func(step string) {
+		hasStarted = true
+		a.emit(Status{Step: step})
+	})
+	if hasStarted {
+		a.emit(Status{})
+	}
+	if errors.Is(err, errTyping) {
+		err = nil
+	}
+	return a.Load(), err
+}
+
+// reloadEngine 在切换万象的版本后重新读取目录。
+func (a *App) reloadEngine() {
+	current, err := findEngine()
+	if err != nil {
+		slog.Error("无法读取安装信息", "错误", err)
+		return
+	}
+	a.mutex.Lock()
+	defer a.mutex.Unlock()
+	a.engine = current
 }
 
 func (a *App) deployPending() {
@@ -153,15 +349,14 @@ func (a *App) deployPending() {
 		return
 	}
 	a.isPending = false
+	defer a.unhold()
 	a.emit(Status{Step: "正在重新部署"})
 	if err := a.engine.deploy(); err != nil {
 		slog.Error("部署失败", "错误", err)
 		a.emit(Status{Text: "部署失败，" + err.Error(), IsFailure: true})
 		return
 	}
-	if current, err := options.Load(a.engine.paths); err == nil && current.Values()["remembers_mode"] == "true" {
-		a.engine.warmUp()
-	}
+	a.engine.warmUp()
 	a.emit(Status{Text: "已生效"})
 }
 
@@ -177,11 +372,11 @@ func (a *App) OpenNotices() error {
 
 // Logs 返回日志，从新到旧。
 func (a *App) Logs() ([]logs.Entry, error) {
-	return logs.Read(map[string]string{"settings": a.engine.logPath()}, 1000)
+	return logs.Read(map[string]string{"settings": a.engine.logPath(), "background": a.engine.backgroundLogPath()}, 1000)
 }
 
 // ClearLogs 清空日志。
-func (a *App) ClearLogs() error { return logs.Clear(a.engine.logPath()) }
+func (a *App) ClearLogs() error { return logs.Clear(a.engine.logPath(), a.engine.backgroundLogPath()) }
 
 // ExportLogs 把界面上显示的日志另存为文件。
 func (a *App) ExportLogs(onlyProblems bool) error {

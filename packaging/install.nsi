@@ -212,10 +212,12 @@ Section
     Sleep 800
   ${EndIf}
 
-  ; 设置程序正在运行时无法覆盖。
+  ; 设置程序和后台同步正在运行时无法覆盖。
   nsExec::Exec 'taskkill /IM RimeWindowsSettings.exe'
   Sleep 300
   nsExec::Exec 'taskkill /F /IM RimeWindowsSettings.exe'
+  ; 后台同步可能正在合并词库，中断是安全的，下次会重新合并。
+  nsExec::Exec 'taskkill /F /IM RimeWindowsDeployer.exe'
 
   ; 先删除上一个版本的文件，新版本不再包含的文件才不会留下。没有文件表的旧版本直接覆盖。
   StrCpy $R8 "$INSTDIR\files.txt"
@@ -279,9 +281,21 @@ Section
   Delete "$SMPROGRAMS\万象拼音设置.lnk"
   CreateShortcut "$SMPROGRAMS\${NAME}设置.lnk" "$INSTDIR\RimeWindowsSettings.exe"
 
+  ; 登录时启动后台同步。
+  SetRegView 64
+  WriteRegStr HKLM "${RUN}" "RimeWindowsSync" '"$INSTDIR\RimeWindowsSettings.exe" --background'
+  SetRegView 32
+  ; 用户目录中已有单独更新的万象时，选择较新的一份，并更新其中的样式和插件。
+  nsExec::Exec '"$INSTDIR\RimeWindowsSettings.exe" --prepare'
+
   DetailPrint "正在部署万象，约需几秒"
   ExecWait '"$INSTDIR\RimeWindowsDeployer.exe" /deploy'
   Exec '"$INSTDIR\RimeWindowsServer.exe"'
+  ; 后台同步不能继承安装程序的管理员权限，所以由资源管理器启动。
+  CreateShortcut "$INSTDIR\background.lnk" "$INSTDIR\RimeWindowsSettings.exe" "--background"
+  ExecWait '"$WINDIR\explorer.exe" "$INSTDIR\background.lnk"'
+  Sleep 1500
+  Delete "$INSTDIR\background.lnk"
 SectionEnd
 
 Section "Uninstall"
@@ -293,6 +307,7 @@ Section "Uninstall"
   SetRegView 64
   DeleteRegKey HKLM "${UNINSTALL}"
   DeleteRegValue HKLM "${RUN}" "RimeWindowsServer"
+  DeleteRegValue HKLM "${RUN}" "RimeWindowsSync"
   ; 小狼毫注销时写错了这个路径，删不掉，所以在这里删除。两个视图都要删。
   DeleteRegKey HKLM "${TIP}"
   SetRegView 32

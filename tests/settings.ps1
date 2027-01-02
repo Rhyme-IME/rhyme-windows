@@ -12,7 +12,7 @@ try {
     # 已经打开时，第二次启动只切换页面。
     Start-Process $program $page
     Start-Sleep -Milliseconds $(if ($page -eq 'input') { 5000 } else { 1500 })
-    $process = @(Get-Process RimeWindowsSettings | Where-Object MainWindowHandle)
+    $process = @(Get-Process RimeWindowsSettings | Where-Object { $_.MainWindowHandle -ne 0 })
     Check "只有一个窗口（$page）" ($process.Count -eq 1)
     $rect = New-Object Native+RECT
     [Native]::GetWindowRect($process[0].MainWindowHandle, [ref]$rect) | Out-Null

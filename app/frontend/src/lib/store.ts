@@ -7,6 +7,8 @@ export type Store = State & {
   change(changes: Values): void
   /** 运行后台操作，失败时显示原因。 */
   run(action: () => Promise<unknown>): void
+  /** 运行返回新状态的操作，失败时显示原因并返回 false。 */
+  update(action: () => Promise<State>): Promise<boolean>
 }
 
 const idle: Status = { step: "", text: "", isFailure: false }
@@ -50,10 +52,22 @@ export function useAppStore(): Store | undefined {
     )
   }, [fail, reload])
 
+  const update = useCallback(async (action: () => Promise<State>) => {
+    try {
+      const next = await action()
+      latest.current++
+      setState(next)
+      return true
+    } catch (error) {
+      fail(error)
+      void reload()
+      return false
+    }
+  }, [fail, reload])
   const run = useCallback((action: () => Promise<unknown>) => void action().catch(fail), [fail])
   const clearStatus = useCallback(() => setStatus(idle), [])
 
-  return state && { ...state, status, clearStatus, change, run }
+  return state && { ...state, status, clearStatus, change, run, update }
 }
 
 export const StoreContext = createContext<Store | undefined>(undefined)

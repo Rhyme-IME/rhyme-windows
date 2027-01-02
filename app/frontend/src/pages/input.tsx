@@ -1,5 +1,5 @@
 import { useId } from "react"
-import { Choice, Row, Section, Toggle } from "@/components/form"
+import { Choice, Row, Section, SyncFootnote, SyncMark, Toggle } from "@/components/form"
 import { Checkbox } from "@/components/ui/checkbox"
 import { useStore } from "@/lib/store"
 
@@ -38,7 +38,7 @@ export function InputPage() {
         <Toggle name="english_chinese" title="显示中文翻译" disabled={values.english === "false"} />
         <Choice name="english_spacing" title="自动加空格" items={[["off", "不加空格"], ["smart", "连续输入英文时"], ["before", "单词前"], ["after", "单词后"]]} />
       </Section>
-      <Section title="中英文切换" footer="这些选项只保存在本机。">
+      <Section title="中英文切换" footer={<SyncFootnote />}>
         <Choice name="switch_key" title="切换按键" items={[["both", "左右 Shift"], ["left", "左 Shift"], ["right", "右 Shift"], ["none", "不使用 Shift"]]} />
         <Toggle name="remembers_mode" title="按程序记住中英文" detail="关闭后，所有程序共用一个状态" />
       </Section>
@@ -52,7 +52,7 @@ function Fuzzy({ name, title }: { name: string; title: string }) {
   return (
     <div className="flex items-center gap-2">
       <Checkbox id={id} checked={values[name] === "true"} disabled={values[name] === undefined} onCheckedChange={(isOn) => change({ [name]: String(isOn === true) })} />
-      <label htmlFor={id}>{title}</label>
+      <label htmlFor={id}>{title}<SyncMark name={name} /></label>
     </div>
   )
 }

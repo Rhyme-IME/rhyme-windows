@@ -1,12 +1,10 @@
 package main
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"log/slog"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"time"
@@ -54,6 +52,9 @@ func findEngine() (engine, error) {
 
 func (e engine) logPath() string { return filepath.Join(e.home, "logs", "settings.log") }
 
+// backgroundLogPath 与界面的分开：后台程序一直打开着它，界面无法换新文件。
+func (e engine) backgroundLogPath() string { return filepath.Join(e.home, "logs", "background.log") }
+
 // wanxiangVersion 返回正在使用的万象版本。
 func (e engine) wanxiangVersion() string {
 	data, _ := os.ReadFile(filepath.Join(e.paths.Shared, "version.txt"))
@@ -72,6 +73,16 @@ func (e engine) hasModel() bool {
 // pause 让输入法释放用户目录。在状态面板中切换的开关保存在它的内存里，这时才写入 user.yaml，
 // 所以读写选项之前都要调用。输入法没有运行时不用处理。
 func (e engine) pause() { e.send(weasel.StartMaintenance) }
+
+// isReady 判断输入法是否已经启动。
+func (e engine) isReady() bool {
+	pipe, err := weasel.Open(pipeName)
+	if err != nil {
+		return false
+	}
+	pipe.Close()
+	return true
+}
 
 // resume 恢复输入。部署程序结束时会自行恢复，只有不部署时才需要调用。
 func (e engine) resume() { e.send(weasel.EndMaintenance) }
@@ -93,13 +104,16 @@ func (e engine) send(command uint32) {
 // deploy 重新部署并等待完成。
 func (e engine) deploy() error {
 	start := time.Now()
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
-	defer cancel()
-	command := exec.CommandContext(ctx, filepath.Join(e.root, deployerName), "/deploy")
-	command.Dir = e.root
-	if err := command.Run(); err != nil {
+	command := e.deployer("/deploy")
+	if err := command.Start(); err != nil {
 		e.resume()
-		if ctx.Err() != nil {
+		return err
+	}
+	timer := time.AfterFunc(5*time.Minute, func() { command.Process.Kill() })
+	err := command.Wait()
+	if isExpired := !timer.Stop(); err != nil {
+		e.resume()
+		if isExpired {
 			return errors.New("没有在规定时间内完成部署")
 		}
 		return fmt.Errorf("可能正在执行另一项部署：%w", err)
@@ -129,8 +143,11 @@ func (e engine) problemLog(process int) string {
 	return ""
 }
 
-// warmUp 提前加载词库，否则部署后第一次打字会卡一下。
+// warmUp 提前加载词库，否则部署后第一次打字会卡一下。所有程序共用中英文状态时不能预热，见 weasel.WarmUp。
 func (e engine) warmUp() {
+	if current, err := options.Load(e.paths); err != nil || current.Values()["remembers_mode"] != "true" {
+		return
+	}
 	if err := weasel.WarmUp(pipeName, "RimeWindowsSettings.exe"); err != nil && !errors.Is(err, weasel.ErrInUse) {
 		slog.Warn("没有预热输入法", "错误", err)
 	}

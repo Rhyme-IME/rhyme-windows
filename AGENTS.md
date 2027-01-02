@@ -5,12 +5,12 @@ Windows 输入法，中文名“韵”，英文名 Rhyme。方案和进度见 `d
 ## 目录
 
 - `vendor/weasel`：小狼毫的分支（`Rhyme-IME/rhyme-weasel` 的 `product` 分支），Git 子模块。
-- `app`：设置程序（Go + Wails），由托盘和语言栏的“输入法设定”打开。`options` 读写选项，不依赖 Windows，可在 Mac 上测试；`frontend` 是界面。
+- `app`：设置程序（Go + Wails），由托盘和语言栏的“输入法设定”打开；同一个程序带 `--background` 时没有界面，登录时启动，负责自动同步、剪贴板和检查更新。`options` 读写选项，`update` 下载和切换版本，都不依赖 Windows，可在 Mac 上测试；`frontend` 是界面。
 - `resources`：覆盖到万象目录中的文件，目前只有候选窗样式。
 - 插件：代码在 rhyme-smart-english 仓库，与 iOS、Mac 共用，子模块为 `plugins/smart-english`。`scripts/build.ps1` 把它装到 `data/plugins`（清单）和 `data/lua`（脚本）。
 - `packaging/install.nsi`：安装程序。
 - `scripts`：`setup-dev.ps1` 安装编译工具，`build.ps1` 编译并打包。`remote-*.sh` 在 Mac 上运行，操作 Windows 开发机（默认 `win11-dev`）。
-- `tests`：在 Windows 上运行的测试。
+- `tests`：在 Windows 上运行的测试。`smoke.ps1` 只在 GitHub Actions 中运行。
 - `versions.conf`：librime 和万象的版本与校验值。`VERSION`：本产品的版本。
 
 ## 验证
@@ -27,9 +27,13 @@ scripts/remote-desktop.sh 'tests\appearance.ps1' -Name ours
 scripts/remote-desktop.sh 'tests\settings-apply.ps1'
 scripts/remote-desktop.sh 'tests\settings.ps1'
 scripts/remote-desktop.sh 'tests\plugins.ps1'
+scripts/remote-desktop.sh 'tests\sync.ps1'
+scripts/remote-desktop.sh 'tests\update.ps1' -Ours '.\dist\rhyme-windows-0.1.0.exe'
+scripts/remote-desktop.sh 'tests\compatibility.ps1'
+scripts/remote-desktop.sh 'tests\latency.ps1'
 ```
 
-改设置程序时，先在 `app` 中运行 `go test ./options && GOOS=windows go vet ./...`，在 `app/frontend` 中运行 `npm run lint && npm run build`。`npm run dev` 可在浏览器中用演示数据查看界面，地址加 `?locked`、`?broken` 或 `?fail` 查看各种异常状态。
+改设置程序时，先在 `app` 中运行 `go test ./options ./update && GOOS=windows go vet ./...`，在 `app/frontend` 中运行 `npm run lint && npm run build`。`npm run dev` 可在浏览器中用演示数据查看界面，地址加 `?locked`、`?broken`、`?fail`、`?connected` 或 `?updates` 查看各种状态。
 
 改了外观时，再用 `-Name microsoft` 和 `-Dark` 各截一次，与微软拼音对照。截图在开发机的 `captures` 中。
 
@@ -56,6 +60,14 @@ scripts/remote-desktop.sh 'tests\plugins.ps1'
 - 设置界面的页面、选项名称和说明与 rhyme-mac 的 `Sources/SettingsWindow.swift` 一致，修改时两边都要检查。
 - 设置程序不另存一份选项，直接读写用户目录的配置文件，规则在 rhyme-webdav 的 `settings` 包。无法识别的写法不修改，界面上显示为禁用。
 - 插件的选项在 `options/plugins.go`，名称为 `plugin/<插件>/<选项>`，写入 `wanxiang.custom.yaml`，不参与同步。关闭时只写 `enabled: false`，保留过滤器的注册。万象改从用户目录读取后，要把插件文件一起放过去。
+- 设置界面和后台程序是两个进程，用 `acquire` 的命名锁协调：`task` 保证只有一项同步或更新，修改配置、合并和部署时还要持有 `engine`。部署程序同时只能运行一个，合并时遇到另一个会弹出提示框。
+- 同步的规则在 rhyme-webdav 的 `mirror` 和 `settings` 包，不在这里另写。首次同步以服务器为准，`SyncSettings` 的 `primary` 传 `false`。
+- 输入法只在启动时读取万象的目录，语法模型在它退出后才能替换，所以切换版本和更换模型都要经过 `restarted`。
+- 更新后的万象在用户目录中，候选窗样式和插件要按 `data/overlay.txt` 复制过去。清单由 `build.ps1` 生成，安装程序部署前用 `--prepare` 再同步一次。
+- 新版本的万象必须先由 `--trial` 子进程试运行：librime 每个进程只能有一个实例。界面新增依赖的万象配置时，加入 `requiredSettings`。
+- 程序内的更新查找名为 `rhyme-windows.exe` 的文件，由发布工作流生成，不能改名。
+- 测试中查找设置窗口时用 `$_.MainWindowHandle -ne 0`：后台程序与它同名，而 PowerShell 把空句柄当作真。
+- `sync.ps1`、`update.ps1` 和 `latency.ps1` 使用临时的服务端，会备份并恢复开发机上的词库和设置。中途强行结束时，备份在 `%TEMP%\rime-service-test`。
 - 读写选项前要先让输入法进入维护状态：在状态面板中切换的开关保存在它的内存里，会话结束时才写入 `user.yaml`，直接写会被覆盖。
 - 部署程序总是返回成功，是否出错看 librime 的错误日志，见 `engine.problemLog`。
 - `app` 引用 rhyme-webdav 的公共包，先推送那边的提交，再用 `go get` 更新。同时修改两边时，在本机用 `go.work` 引用旁边的目录，它不进入 git。

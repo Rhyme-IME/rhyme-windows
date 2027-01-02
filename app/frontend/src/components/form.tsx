@@ -1,5 +1,5 @@
 import { useId, useState, type ReactNode } from "react"
-import { IconMinus, IconPlus } from "@tabler/icons-react"
+import { IconMinus, IconPlus, IconRefresh } from "@tabler/icons-react"
 import { cn } from "@/lib/utils"
 import { useStore } from "@/lib/store"
 import { Button } from "@/components/ui/button"
@@ -20,12 +20,27 @@ export function Section({ title, footer, children }: { title?: string; footer?: 
   )
 }
 
+/** 已与其他设备同步的标记。 */
+export function SyncMark({ name }: { name: string }) {
+  const { synced } = useStore()
+  if (!synced.includes(name)) return null
+  return <IconRefresh role="img" aria-label="已同步" className="ml-1.5 inline size-3 align-[-1px] text-muted-foreground" />
+}
+
+export function SyncFootnote() {
+  const { sync } = useStore()
+  if (!sync.server || !sync.syncsSettings) return "这些选项只保存在本机。需要与其他设备共用时，在“同步”中打开“同步万象设置”。"
+  return (
+    <>带有 <IconRefresh role="img" aria-label="同步" className="inline size-3 align-[-1px]" /> 标记的选项已与其他设备同步，在任意一台设备上修改后，其他设备同步时更新。没有标记的选项只保存在本机，或尚未同步。</>
+  )
+}
+
 /** 一行，左侧是名称和说明，右侧是控件。 */
-export function Row({ title, detail, htmlFor, children, className }: { title: string; detail?: ReactNode; htmlFor?: string; children?: ReactNode; className?: string }) {
+export function Row({ title, mark, detail, htmlFor, children, className }: { title: string; mark?: ReactNode; detail?: ReactNode; htmlFor?: string; children?: ReactNode; className?: string }) {
   return (
     <div className={cn("flex min-h-12 items-center justify-between gap-4 px-4 py-2", className)}>
       <div className="min-w-0">
-        <label htmlFor={htmlFor}>{title}</label>
+        <label htmlFor={htmlFor}>{title}{mark}</label>
         {detail && <p className="text-xs leading-4 text-muted-foreground">{detail}</p>}
       </div>
       {children && <div className="flex shrink-0 items-center gap-2">{children}</div>}
@@ -40,7 +55,7 @@ export function Toggle({ name, title, detail, disabled }: OptionProps) {
   const id = useId()
   const isLocked = values[name] === undefined
   return (
-    <Row title={title} detail={isLocked ? lockedText : detail} htmlFor={id}>
+    <Row title={title} mark={<SyncMark name={name} />} detail={isLocked ? lockedText : detail} htmlFor={id}>
       <Switch id={id} checked={values[name] === "true"} disabled={isLocked || disabled} onCheckedChange={(isOn) => change({ [name]: String(isOn) })} />
     </Row>
   )
@@ -51,7 +66,7 @@ export function Choice({ name, title, detail, disabled, items }: OptionProps & {
   const id = useId()
   const isLocked = values[name] === undefined
   return (
-    <Row title={title} detail={isLocked ? lockedText : detail} htmlFor={id}>
+    <Row title={title} mark={<SyncMark name={name} />} detail={isLocked ? lockedText : detail} htmlFor={id}>
       <Select value={values[name] ?? ""} disabled={isLocked || disabled} onValueChange={(value) => change({ [name]: value })}>
         <SelectTrigger id={id} className="min-w-32 bg-secondary">
           <SelectValue placeholder="自定义" />
@@ -77,7 +92,7 @@ export function TextOption({ name, title, detail, disabled, placeholder }: Optio
     if (text !== undefined && text !== saved) change({ [name]: text })
   }
   return (
-    <Row title={title} detail={isLocked ? lockedText : detail} htmlFor={id}>
+    <Row title={title} mark={<SyncMark name={name} />} detail={isLocked ? lockedText : detail} htmlFor={id}>
       <Input
         id={id} className="w-56 text-sm" spellCheck={false} autoCapitalize="off" autoComplete="off" placeholder={placeholder}
         value={draft ?? saved ?? ""} disabled={isLocked || disabled}
@@ -94,7 +109,7 @@ export function Stepper({ name, title, detail, disabled, min, max, unit = "" }: 
   const value = Number(values[name])
   const step = (offset: number) => change({ [name]: String(value + offset) })
   return (
-    <Row title={title} detail={isLocked ? lockedText : detail}>
+    <Row title={title} mark={<SyncMark name={name} />} detail={isLocked ? lockedText : detail}>
       <span className={cn("tabular-nums", (isLocked || disabled) && "opacity-50")}>{isLocked ? "自定义" : `${value}${unit}`}</span>
       <div className="flex gap-1">
         <Button variant="outline" size="icon-sm" aria-label={`减少${title}`} disabled={isLocked || disabled || value <= min} onClick={() => step(-1)}><IconMinus /></Button>

@@ -151,6 +151,9 @@ New-Item -ItemType Directory -Force "$package\data" | Out-Null
 }.GetEnumerator() | ForEach-Object { Copy-Item $_.Value "$package\$($_.Key)" }
 # 后面的覆盖前面的同名文件。
 foreach ($directory in $wanxiang, "$root\resources", $plugins) { Copy-Item -Recurse -Force "$directory\*" "$package\data" }
+# 不属于万象的文件。单独更新万象后，设置程序按这份清单把它们复制到新版本中。
+$overlay = foreach ($directory in "$root\resources", $plugins) { Get-ChildItem $directory -Recurse -File | ForEach-Object { $_.FullName.Substring($directory.Length + 1) } }
+[IO.File]::WriteAllLines("$package\data\overlay.txt", [string[]]$overlay, (New-Object Text.UTF8Encoding $false))
 # 先列文件，再由内到外列文件夹。卸载程序在安装时生成，不在 package 中。
 $files = @(Get-ChildItem $package -Recurse -File -Force | ForEach-Object { $_.FullName.Substring($package.Length + 1) }) + 'uninstall.exe'
 $directories = @(Get-ChildItem $package -Recurse -Directory -Force | ForEach-Object { $_.FullName.Substring($package.Length + 1) + '\' } | Sort-Object Length -Descending)

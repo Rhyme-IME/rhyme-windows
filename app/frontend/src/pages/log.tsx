@@ -7,6 +7,7 @@ import { ScrollArea } from "@/components/ui/scroll-area"
 import { Switch } from "@/components/ui/switch"
 import { api, type LogEntry } from "@/lib/api"
 import { useStore } from "@/lib/store"
+import { formatSecond } from "@/lib/time"
 import { cn } from "@/lib/utils"
 
 export function LogPage() {
@@ -30,7 +31,7 @@ export function LogPage() {
           <EmptyHeader>
             <EmptyMedia variant="icon"><IconFileText /></EmptyMedia>
             <EmptyTitle>没有日志</EmptyTitle>
-            <EmptyDescription>记录修改选项和部署的时间与结果，不包含输入的内容。</EmptyDescription>
+            <EmptyDescription>记录修改选项、部署、同步和更新的时间与结果，不包含输入和剪贴板的内容。</EmptyDescription>
           </EmptyHeader>
         </Empty>
       ) : (
@@ -38,7 +39,7 @@ export function LogPage() {
           <ul className="divide-y px-6">
             {visible.map((entry, index) => (
               <li key={`${entry.time}-${index}`} className="flex gap-3 py-2 select-text">
-                <time className="shrink-0 tabular-nums text-muted-foreground">{formatTime(entry.time)}</time>
+                <time className="shrink-0 tabular-nums text-muted-foreground">{formatSecond(entry.time)}</time>
                 <span className={cn("min-w-0 break-words whitespace-pre-wrap", entry.problem && "text-destructive")}>{entry.text}</span>
               </li>
             ))}
@@ -65,10 +66,4 @@ export function LogPage() {
       </div>
     </div>
   )
-}
-
-function formatTime(text: string) {
-  const time = new Date(text)
-  const pad = (value: number) => String(value).padStart(2, "0")
-  return `${pad(time.getMonth() + 1)}-${pad(time.getDate())} ${pad(time.getHours())}:${pad(time.getMinutes())}:${pad(time.getSeconds())}`
 }

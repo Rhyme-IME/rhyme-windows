@@ -1,6 +1,7 @@
-import type { Api, State, Status } from "./api"
+import type { Api, State, Status, Task } from "./api"
 
-/** 演示数据。地址带 ?locked 时，模拟由手写配置决定的选项；带 ?fail 时，模拟部署失败。 */
+/** 演示数据。地址带 ?locked 时，模拟由手写配置决定的选项；带 ?fail 时，模拟部署失败；
+ * 带 ?connected 时，模拟已连接服务器；带 ?updates 时，模拟有新版本。 */
 const query = new URLSearchParams(location.search)
 
 const state: State = {
@@ -27,6 +28,16 @@ const state: State = {
       { key: "always_english", kind: "words", title: "指定英文", detail: "不受长度和拼音保护限制，以空格分隔。与“始终中文”重复时，以“始终中文”为准", placeholder: "api=API women", default: "", min: 0, max: 0 },
     ],
   }],
+  sync: {
+    server: query.has("connected") ? "http://192.168.1.2:5005" : "", username: query.has("connected") ? "rime" : "", directory: "Rime/sync",
+    autoSync: true, syncsSettings: query.has("connected"), syncsClipboard: false, clipboardProblem: "", name: "", device: "a4792c32-96c5-4552-9990-093297df8d1a",
+    last: query.has("connected") ? { time: new Date().toISOString(), text: query.has("fail") ? "下载词库：无法连接服务器" : "下载 3 个词库，上传 2 个词库", isFailure: query.has("fail") } : null,
+  },
+  synced: query.has("connected") ? ["emoji", "page_size", "correction", "fuzzy/z_zh"] : [],
+  autoUpdate: false, previous: query.has("updates") ? "18.4.2" : "",
+  updates: query.has("updates")
+    ? { time: new Date().toISOString(), app: { version: "0.2.0", size: 26e6 }, wanxiang: { version: "18.5.0", size: 26e6 }, model: { version: "LTS", size: 384e6 } }
+    : { time: "0001-01-01T00:00:00Z", app: null, wanxiang: null, model: null },
   accent: ["#0067c0", "#4cc2ff"], page: query.get("page") ?? "",
 }
 if (query.has("locked")) for (const key of ["scheme", "renderer", "theme", "font_size"]) delete state.values[key]
@@ -46,6 +57,26 @@ async function deploy() {
   emit(query.has("fail") ? { step: "", text: "部署失败，没有在规定时间内完成部署", isFailure: true } : { step: "", text: "已生效", isFailure: false })
 }
 
+const steps: Record<Task, string> = {
+  sync: "正在合并词库", import: "正在合并词库", check: "正在检查更新", wanxiang: "正在下载万象 18.5.0", revert: "正在试运行上一个版本",
+  model: "正在下载语法模型", "remove-model": "正在启用", app: "正在下载程序 0.2.0",
+}
+
+async function runTask(task: Task) {
+  const hasProgress = steps[task].startsWith("正在下载")
+  for (let index = 0; index < 20; index++) {
+    emit({ step: steps[task], progress: hasProgress ? index / 20 : 0, text: "", isFailure: false })
+    await new Promise((resolve) => setTimeout(resolve, 100))
+  }
+  emit({ step: "", text: "", isFailure: false })
+  if (query.has("fail")) throw new Error("无法连接服务器")
+  if (task === "model") state.hasModel = true
+  if (task === "remove-model") state.hasModel = false
+  if (task === "check") state.updates.time = new Date().toISOString()
+  emit({ step: "", text: "已完成", isFailure: false })
+  return structuredClone(state)
+}
+
 export const demo: Api = {
   Load: async () => structuredClone(state),
   Change: async (changes) => {
@@ -55,6 +86,21 @@ export const demo: Api = {
     return structuredClone(state)
   },
   Deploy: deploy,
+  Connect: async ({ server, username, directory }) => {
+    await new Promise((resolve) => setTimeout(resolve, 800))
+    if (query.has("fail")) throw new Error("WebDAV 用户名或密码错误，或该账号没有访问权限")
+    Object.assign(state.sync, { server, username, directory })
+    return structuredClone(state)
+  },
+  Disconnect: async () => { state.sync.server = ""; return structuredClone(state) },
+  Rename: async (name) => { state.sync.name = name; return structuredClone(state) },
+  SetPreference: async (name, isOn) => {
+    if (name === "autoUpdate") state.autoUpdate = isOn
+    else state.sync[name] = isOn
+    return structuredClone(state)
+  },
+  Run: runTask,
+  SyncChanged: async () => structuredClone(state),
   OpenUserDirectory: async () => {},
   OpenNotices: async () => {},
   Logs: async () => logs,

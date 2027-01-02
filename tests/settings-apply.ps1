@@ -16,7 +16,7 @@ $all = [Windows.Automation.Condition]::TrueCondition
 
 function Find-Control($name, $type) {
   foreach ($i in 1..20) {
-    $process = Get-Process RimeWindowsSettings -ErrorAction SilentlyContinue | Where-Object MainWindowHandle | Select-Object -First 1
+    $process = Get-Process RimeWindowsSettings -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1
     if ($process) {
       $window = [Windows.Automation.AutomationElement]::FromHandle($process.MainWindowHandle)
       $found = $window.FindAll('Descendants', $all) | Where-Object { $_.Current.Name -eq $name -and $_.Current.ControlType.ProgrammaticName -like "*$type" } | Select-Object -First 1
@@ -89,7 +89,7 @@ try {
 
   $null = Wait-Deployed { 
     (Find-Control '字号' 'Slider').SetFocus(); Start-Sleep -Milliseconds 300
-    $script:target = (Get-Process RimeWindowsSettings | Where-Object MainWindowHandle).Id
+    $script:target = (Get-Process RimeWindowsSettings | Where-Object { $_.MainWindowHandle -ne 0 }).Id
     foreach ($i in 1..10) { Press 0x27 }
   }
   Check '用方向键调整字号' ((Get-Content "$user\weasel.custom.yaml" -Raw) -match 'style/font_point: 24')
@@ -101,15 +101,16 @@ try {
   $server = [Settings]::FindWindow('RimeWindowsIPCWindow_1.0', [NullString]::Value)
   [Settings]::SendMessage($server, 0x111, [IntPtr]$settingsCommand, [IntPtr]::Zero) | Out-Null
   Start-Sleep 4
-  Check '从输入法菜单打开' ([bool](Get-Process RimeWindowsSettings -ErrorAction SilentlyContinue | Where-Object MainWindowHandle))
+  Check '从输入法菜单打开' ([bool](Get-Process RimeWindowsSettings -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 }))
   Open-Page 'appearance'
 
   # 关闭窗口时，还没有开始的部署要先完成。
   Switch-Toggle '显示切换提示'
   Start-Sleep -Milliseconds 200
-  $null = (Get-Process RimeWindowsSettings | Where-Object MainWindowHandle).CloseMainWindow()
+  $null = (Get-Process RimeWindowsSettings | Where-Object { $_.MainWindowHandle -ne 0 }).CloseMainWindow()
   Start-Sleep 12
-  Check '关闭后程序退出' (-not (Get-Process RimeWindowsSettings -ErrorAction SilentlyContinue))
+  $left = @(Get-CimInstance Win32_Process -Filter "Name='RimeWindowsSettings.exe'")
+  Check '关闭后只留下后台同步' ($left.Count -eq 1 -and $left[0].CommandLine -like '*--background') ($left.CommandLine -join ' | ')
   Check '关闭前完成部署' ((Get-Content $log -Encoding UTF8 | Select-Object -Last 1) -match '部署完成') ((Get-Content $log -Encoding UTF8 | Select-Object -Last 1))
   Get-ChildItem "$user\*.custom.yaml" | ForEach-Object { Write-Host "--- $($_.Name)"; Get-Content $_ -Encoding UTF8 }
 } finally {
@@ -117,5 +118,6 @@ try {
   Remove-Item "$user\*.custom.yaml"
   Copy-Item "$backup\*.yaml" $user -Force
   Start-Process -Wait "$install\RimeWindowsDeployer.exe" '/deploy'
+  Start-Process $program '--background'
 }
 exit $script:failures

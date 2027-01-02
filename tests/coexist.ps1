@@ -101,6 +101,8 @@ Check '重装原版' ((Run $Stock '/S') -eq 0); Start-Sleep 5
 $before = Snapshot stock
 Check '卸载我们的' ((Remove-Ours) -eq 0)
 Check-Removed ours '我们的'
+Check '删除后台同步的启动项' (-not (Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run').RimeWindowsSync)
+Check '后台同步已停止' (-not (Get-Process RimeWindowsSettings -ErrorAction SilentlyContinue))
 Compare-Snapshot '卸载我们的' $before (Snapshot stock)
 Check '卸载后保留用户目录' (Test-Path "$env:LOCALAPPDATA\rime-windows\user\installation.yaml")
 

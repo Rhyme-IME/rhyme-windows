@@ -7,7 +7,7 @@
 万象拼音标准版（amzxyz）
 https://github.com/amzxyz/rime_wanxiang
 以 CC BY 4.0 协议发布：https://creativecommons.org/licenses/by/4.0/
-改动：替换 Windows 皮肤 weasel.yaml，其余文件未修改。
+改动：替换 Windows 皮肤 weasel.yaml，加入插件的文件，其余文件未修改。
 
 “中”“英”图标取自 Windows 自带的微软拼音，归微软所有。
 “韵”图标的字形取自微软雅黑，归微软所有。

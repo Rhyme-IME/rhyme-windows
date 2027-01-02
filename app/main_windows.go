@@ -1,4 +1,4 @@
-// 设置程序。由输入法的菜单打开，关闭窗口后退出。
+// 设置程序。由输入法的菜单打开，关闭窗口后退出；带 --background 时没有界面，常驻后台负责同步和检查更新。
 package main
 
 import (
@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/wailsapp/wails/v2"
 	wailslogger "github.com/wailsapp/wails/v2/pkg/logger"
@@ -25,8 +26,14 @@ var assets embed.FS
 const title = "韵设置"
 
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == trialCommand {
+		os.Exit(runTrial(os.Args[2:], os.Stdout))
+	}
 	if err := run(); err != nil {
-		showError(err)
+		// 没有界面时不能弹出窗口，否则会卡住安装程序。
+		if len(os.Args) < 2 || !strings.HasPrefix(os.Args[1], "--") {
+			showError(err)
+		}
 		os.Exit(1)
 	}
 }
@@ -36,7 +43,11 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	file, err := openLog(engine.logPath())
+	path := engine.logPath()
+	if len(os.Args) == 2 && os.Args[1] == backgroundCommand {
+		path = engine.backgroundLogPath()
+	}
+	file, err := openLog(path)
 	if err != nil {
 		return err
 	}
@@ -45,10 +56,20 @@ func run() error {
 	// 界面框架用标准库的 log 输出内部信息，不写进给用户看的日志。
 	log.SetOutput(io.Discard)
 
+	switch {
+	case len(os.Args) == 2 && os.Args[1] == backgroundCommand:
+		return engine.runBackground()
+	case len(os.Args) == 2 && os.Args[1] == prepareCommand:
+		return engine.prepareShared()
+	case len(os.Args) == 3 && os.Args[1] == runCommand:
+		os.Exit(engine.runHeadless(os.Args[2], os.Stdin, os.Stdout))
+	}
+
 	dist, err := fs.Sub(assets, "frontend/dist")
 	if err != nil {
 		return err
 	}
+	engine.startBackground()
 	app := newApp(engine, pageArgument(os.Args[1:]))
 	return wails.Run(&options.App{
 		Title: title,
@@ -114,7 +135,11 @@ func openLog(path string) (*os.File, error) {
 }
 
 func readRegistry(root registry.Key, name string, view uint32) string {
-	key, err := registry.OpenKey(root, `Software\rime-windows`, registry.QUERY_VALUE|view)
+	return readValue(root, `Software\rime-windows`, name, view)
+}
+
+func readValue(root registry.Key, path, name string, view uint32) string {
+	key, err := registry.OpenKey(root, path, registry.QUERY_VALUE|view)
 	if err != nil {
 		return ""
 	}

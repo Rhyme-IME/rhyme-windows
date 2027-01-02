@@ -2,7 +2,12 @@
 
 韵（Rhyme）是 Windows 11 输入法：小狼毫分支 + [万象拼音](https://github.com/amzxyz/rime-wanxiang)标准版。可与原版小狼毫同时安装。
 
-开发中，还没有发布。目前能用万象打字，可在图形界面中修改设置，同步和更新还没有做，进度见 [docs/plan.md](docs/plan.md)。
+开发中，还没有发布，进度见 [docs/plan.md](docs/plan.md)。
+
+- 候选窗复刻 Windows 11 微软拼音，跟随系统深浅色。
+- 在图形界面中修改设置，不需要改配置文件。
+- 通过 [rhyme-webdav](https://github.com/Rhyme-IME/rhyme-webdav) 与其他设备同步词库、万象设置和剪贴板，可导入小狼毫的词频和设置。
+- 在界面中更新万象和语法模型，新版本试运行通过后才切换，可退回上一个版本。
 
 ## 编译
 

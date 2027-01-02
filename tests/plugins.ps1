@@ -13,7 +13,7 @@ $all = [Windows.Automation.Condition]::TrueCondition
 
 function Find-Control($name, $type) {
   foreach ($i in 1..20) {
-    $process = Get-Process RimeWindowsSettings -ErrorAction SilentlyContinue | Where-Object MainWindowHandle | Select-Object -First 1
+    $process = Get-Process RimeWindowsSettings -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1
     if ($process) {
       $window = [Windows.Automation.AutomationElement]::FromHandle($process.MainWindowHandle)
       $found = $window.FindAll('Descendants', $all) | Where-Object { $_.Current.Name -eq $name -and $_.Current.ControlType.ProgrammaticName -like "*$type" } | Select-Object -First 1

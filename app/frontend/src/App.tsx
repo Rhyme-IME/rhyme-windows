@@ -1,10 +1,10 @@
-import { useEffect, useState, type CSSProperties } from "react"
+import { useEffect, useRef, useState, type CSSProperties } from "react"
 import { IconAlertTriangle, IconBrush, IconCircleArrowDown, IconCircleCheck, IconFileText, IconKeyboard, IconListNumbers, IconPuzzle, IconRefresh, type Icon } from "@tabler/icons-react"
 import { Button } from "@/components/ui/button"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Spinner } from "@/components/ui/spinner"
-import { onEvent } from "@/lib/api"
-import { StoreContext, useAppStore, useStore } from "@/lib/store"
+import { api, onEvent } from "@/lib/api"
+import { StoreContext, useAppStore, useStore, type Store } from "@/lib/store"
 import { cn } from "@/lib/utils"
 import { AppearancePage } from "@/pages/appearance"
 import { CandidatesPage } from "@/pages/candidates"
@@ -29,8 +29,9 @@ export function App() {
   const store = useAppStore()
   const [selected, setSelected] = useState<string>()
   useEffect(() => onEvent<string>("page", setSelected), [])
+  const page = pages.find((page) => page.id === (selected ?? store?.page)) ?? pages[0]
+  useSyncOnLeave(page.id, store)
   if (!store) return null
-  const page = pages.find((page) => page.id === (selected ?? store.page)) ?? pages[0]
   const style = { "--accent-light": store.accent[0], "--accent-dark": store.accent[1] } as CSSProperties
 
   return (
@@ -64,6 +65,18 @@ export function App() {
   )
 }
 
+/** 离开选项页面后，把修改过的万象设置同步到其他设备。没有改动时不联网。 */
+function useSyncOnLeave(page: string, store: Store | undefined) {
+  const previous = useRef(page)
+  const isEnabled = store !== undefined && store.sync.server !== "" && store.sync.syncsSettings
+  const update = store?.update
+  useEffect(() => {
+    const left = previous.current
+    previous.current = page
+    if (left !== page && isEnabled && (left === "input" || left === "candidates")) void update?.(() => api.SyncChanged())
+  }, [page, isEnabled, update])
+}
+
 /** 弹出的菜单不在主界面里，所以强调色写在根元素上。 */
 function AccentColor({ style }: { style: CSSProperties }) {
   useEffect(() => {
@@ -91,7 +104,10 @@ function StatusBar() {
   return (
     <div role="status" className="flex items-center gap-2 border-t px-6 py-2.5 text-[13px]">
       {status.step ? (
-        <><Spinner />{status.step}</>
+        <>
+          <Spinner />
+          <span className="flex-1">{status.step}{status.progress ? <span className="tabular-nums">（{Math.round(status.progress * 100)}%）</span> : null}</span>
+        </>
       ) : (
         <>
           {status.isFailure ? <IconAlertTriangle className="size-4 shrink-0 text-destructive" /> : <IconCircleCheck className="size-4 shrink-0 text-success" />}
