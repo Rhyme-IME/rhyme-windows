@@ -20,8 +20,21 @@ const (
 	formatText        = 13
 	messageUpdate     = 0x031D
 	messageClose      = 0x0010
+	messageTimer      = 0x0113
 	// messageWrite 通知窗口线程写入 pending。
 	messageWrite = 0x8000 + 1
+
+	// settleDelay 是剪贴板停止变化后到读取的时间。很多程序分两三次写完一次复制，
+	// 其间打开剪贴板会使它复制失败，用户也常在复制后马上粘贴。
+	settleDelay = 400 * time.Millisecond
+	// settleLimit 是一直在变化时最多推迟的时间。
+	settleLimit = 2 * time.Second
+	// busyDelay 是剪贴板被占用时再次尝试的间隔，期间不阻塞窗口线程。
+	busyDelay    = 100 * time.Millisecond
+	busyAttempts = 30
+	// echoPeriod 内本机复制过的内容又从服务器传回来时，不写入剪贴板。
+	// RustDesk 等程序也会同步剪贴板，另一台设备会把它再上传一次，可能晚于本机的下一次复制。
+	echoPeriod = 10 * time.Second
 )
 
 var (
@@ -40,6 +53,9 @@ var (
 	getClipboard     = user32.NewProc("GetClipboardData")
 	setClipboard     = user32.NewProc("SetClipboardData")
 	hasFormat        = user32.NewProc("IsClipboardFormatAvailable")
+	openWindow       = user32.NewProc("GetOpenClipboardWindow")
+	setTimer         = user32.NewProc("SetTimer")
+	killTimer        = user32.NewProc("KillTimer")
 	registerFormat   = user32.NewProc("RegisterClipboardFormatW")
 	globalAlloc      = kernel32.NewProc("GlobalAlloc")
 	globalFree       = kernel32.NewProc("GlobalFree")
@@ -66,6 +82,8 @@ type clipboardWatcher struct {
 
 	mutex   sync.Mutex
 	pending string
+	// recent 是最近在本机复制的内容和时间，只保存在内存中。
+	recent map[string]time.Time
 }
 
 // syncClipboard 持续同步剪贴板，直到 ctx 取消。report 收到无法同步的原因，正常时为空。
@@ -120,10 +138,18 @@ func (c *clipboardWatcher) run(ready chan<- error) {
 		return
 	}
 	// 启动时剪贴板里是什么都不需要说明。
+	seen, _, _ := sequenceNumber.Call()
 	text, _ := c.read()
 	c.send(mirror.Copied{Text: text, Initial: true})
 	ready <- nil
-	var own uintptr
+	var timer uintptr
+	wake := func(delay time.Duration) {
+		timer, _, _ = setTimer.Call(window, 1, uintptr(delay.Milliseconds()), 0)
+	}
+	// changed 是这一轮变化开始的时间，为零时没有等待读取的内容。
+	var changed time.Time
+	writing := false
+	attempts := 0
 	var item message
 	for {
 		// 监听的通知是投递的消息，不需要窗口过程。
@@ -134,23 +160,68 @@ func (c *clipboardWatcher) run(ready chan<- error) {
 		case messageClose:
 			return
 		case messageWrite:
-			c.mutex.Lock()
-			text := c.pending
-			c.mutex.Unlock()
-			if err := c.replace(text); err != nil {
-				slog.Warn("剪贴板：已取回，但没有写入", "错误", err)
-			}
-			own, _, _ = sequenceNumber.Call()
-		case messageUpdate:
-			if current, _, _ := sequenceNumber.Call(); current == own {
+			if !changed.IsZero() {
+				// 本机的新内容还没有读取，以它为准。
 				continue
 			}
-			text, reason := c.read()
-			if reason != "" {
-				slog.Info("剪贴板：没有上传", "原因", reason)
+			writing, attempts = true, 0
+			wake(0)
+		case messageUpdate:
+			if current, _, _ := sequenceNumber.Call(); current == seen {
+				continue
 			}
-			if text != "" {
-				c.send(mirror.Copied{Text: text})
+			// 用户刚复制了新内容，不再写入其他设备的。
+			writing, attempts = false, 0
+			if changed.IsZero() {
+				changed = time.Now()
+			}
+			wake(min(settleDelay, max(0, settleLimit-time.Since(changed))))
+		case messageTimer:
+			killTimer.Call(window, timer)
+			if !writing && changed.IsZero() {
+				continue
+			}
+			attempts++
+			current, _, _ := sequenceNumber.Call()
+			if writing && current != seen {
+				// 变化的通知还没有处理，以本机的新内容为准。
+				writing = false
+				continue
+			}
+			var err error
+			if writing {
+				c.mutex.Lock()
+				text := c.pending
+				c.mutex.Unlock()
+				if err = c.replace(text); err == nil {
+					seen, _, _ = sequenceNumber.Call()
+				}
+			} else {
+				var text, reason string
+				if text, reason, err = c.tryRead(); err == nil {
+					seen = current
+					changed = time.Time{}
+					if reason != "" {
+						slog.Info("剪贴板：没有上传", "原因", reason)
+					}
+					if text != "" {
+						c.remember(text)
+						c.send(mirror.Copied{Text: text})
+					}
+				}
+			}
+			switch {
+			case err == nil:
+				writing = false
+			case errors.Is(err, errClipboardBusy) && attempts < busyAttempts:
+				wake(busyDelay)
+			case writing:
+				slog.Warn("剪贴板：已取回，但没有写入", "错误", err)
+				writing = false
+			default:
+				slog.Info("剪贴板：没有上传", "原因", err)
+				seen = current
+				changed = time.Time{}
 			}
 		}
 	}
@@ -165,57 +236,100 @@ func (c *clipboardWatcher) send(item mirror.Copied) {
 	c.copied <- item
 }
 
+// remember 记下本机复制的内容，并清除过期的。换行与服务器上的一致。
+func (c *clipboardWatcher) remember(text string) {
+	c.mutex.Lock()
+	defer c.mutex.Unlock()
+	if c.recent == nil {
+		c.recent = map[string]time.Time{}
+	}
+	for old, copied := range c.recent {
+		if time.Since(copied) > echoPeriod {
+			delete(c.recent, old)
+		}
+	}
+	c.recent[strings.ReplaceAll(text, "\r\n", "\n")] = time.Now()
+}
+
 func (c *clipboardWatcher) write(text string) {
 	c.mutex.Lock()
-	c.pending = text
+	copied, known := c.recent[text]
+	isEcho := known && time.Since(copied) <= echoPeriod
+	if !isEcho {
+		c.pending = text
+	}
 	c.mutex.Unlock()
+	if isEcho {
+		slog.Info("剪贴板：取回的是本机刚复制过的内容，没有写入")
+		return
+	}
 	postMessage.Call(c.window, messageWrite, 0, 0)
 }
 
-// open 打开剪贴板，其他程序可能正在使用，需要重试。
+// open 打开剪贴板，被其他程序占用时返回 errClipboardBusy，由调用方稍后再试。
 func (c *clipboardWatcher) open() error {
-	for range 20 {
+	if window, _, _ := openWindow.Call(); window == 0 {
 		if ok, _, _ := openClipboard.Call(c.window); ok != 0 {
 			return nil
 		}
-		time.Sleep(25 * time.Millisecond)
 	}
 	return errClipboardBusy
 }
 
 // read 返回可以同步的文字，读不到时给出原因。
 func (c *clipboardWatcher) read() (text, reason string) {
-	if err := c.open(); err != nil {
-		return "", err.Error()
+	text, reason, err := c.tryRead()
+	if err != nil {
+		reason = err.Error()
 	}
-	defer closeClipboard.Call()
+	return text, reason
+}
+
+// tryRead 只在取数据时打开剪贴板，能不打开就判断的先判断。
+func (c *clipboardWatcher) tryRead() (text, reason string, err error) {
 	if ok, _, _ := hasFormat.Call(formatText); ok == 0 {
-		return "", "不是文字"
+		return "", "不是文字", nil
 	}
-	if isConfidential() {
-		return "", "内容标记为保密"
+	if ok, _, _ := hasFormat.Call(formatExclude); ok != 0 {
+		return "", "内容标记为保密", nil
 	}
-	data := clipboardData(formatText)
+	if err := c.open(); err != nil {
+		return "", "", err
+	}
+	confidential := isConfidential()
+	var data []byte
+	if !confidential {
+		data = clipboardData(formatText)
+	}
+	closeClipboard.Call()
+	if confidential {
+		return "", "内容标记为保密", nil
+	}
 	units := make([]uint16, len(data)/2)
 	for index := range units {
 		units[index] = uint16(data[2*index]) | uint16(data[2*index+1])<<8
 	}
-	return windows.UTF16ToString(units), ""
+	return windows.UTF16ToString(units), "", nil
 }
 
-// isConfidential 检查密码管理器用来要求不记录内容的格式。
+// 密码管理器用这些格式要求不记录内容。
+var (
+	formatExclude = clipboardFormat("ExcludeClipboardContentFromMonitorProcessing")
+	formatHistory = clipboardFormat("CanIncludeInClipboardHistory")
+	formatCloud   = clipboardFormat("CanUploadToCloudClipboard")
+)
+
+func clipboardFormat(name string) uintptr {
+	pointer, _ := windows.UTF16PtrFromString(name)
+	id, _, _ := registerFormat.Call(uintptr(unsafe.Pointer(pointer)))
+	return id
+}
+
+// isConfidential 需要先打开剪贴板。
 func isConfidential() bool {
-	format := func(name string) uintptr {
-		pointer, _ := windows.UTF16PtrFromString(name)
-		id, _, _ := registerFormat.Call(uintptr(unsafe.Pointer(pointer)))
-		return id
-	}
-	if ok, _, _ := hasFormat.Call(format("ExcludeClipboardContentFromMonitorProcessing")); ok != 0 {
-		return true
-	}
-	for _, name := range []string{"CanIncludeInClipboardHistory", "CanUploadToCloudClipboard"} {
+	for _, format := range []uintptr{formatHistory, formatCloud} {
 		// 内容是一个 DWORD，为 0 时表示不允许。
-		if data := clipboardData(format(name)); len(data) >= 4 && data[0]|data[1]|data[2]|data[3] == 0 {
+		if data := clipboardData(format); len(data) >= 4 && data[0]|data[1]|data[2]|data[3] == 0 {
 			return true
 		}
 	}
