@@ -57,6 +57,8 @@ scripts/remote-desktop.sh 'tests\latency.ps1'
 - 中英提示由服务端的窗口显示，按它所在位置的屏幕亮度选择黑或白。只在内存中计算，不保存画面。显示期间要重复判断：新打开的窗口可能还没有画完。
 - 提示的位置由程序中的 DLL 提供：平时不打字就不更新，所以在 Shift、Ctrl、大写锁定和语言栏切换之前用 `_UpdateHintPosition` 先发一次。其他按键不查询，避免拖慢打字。
 - 大写锁定不直接转发给 librime，由 `_DeferCapsLock` 等到打字时再补发，或者停稳 200 毫秒后由 `ApplyCapsLock` 切换并显示提示。服务端的窗口线程只能用 `try_lock` 取得全局锁，等待会与管道线程互相卡住。推迟的原因：两端状态不同时，RustDesk 会在每个按键前后各按一次大写锁定，而 librime 每次收到都会清空未上屏的内容。
+- 大写锁定打开时，提示和任务栏都用 `A`（`caps.ico`、`caps_dark.ico`）代替“中”“英”。是否打开由服务端判断（`m_caps_on`，以打字时为准），通过 `status.caps` 告诉各程序，旧的 DLL 会忽略。DLL 不能直接按键盘状态显示：RustDesk 两端状态不同时，键盘停稳后的状态与打字时相反。DLL 在停稳 300 毫秒后用空按键查询，要比服务端的 200 毫秒长；查询不能把大写锁定转发给 librime，否则 Shift 无法切换。
+- 开发机上同时装有原版小狼毫，它仍有管道卡死的缺陷，可能卡住资源管理器，使任务栏不再刷新。任务栏截图不对时，先看时钟是否停住，重启 `WeaselServer.exe` 可恢复。
 - 任务栏不会为第三方输入法的图标换色，所以黑白各有一套。“中”“英”随主题切换；“韵”由系统从注册信息读取，只在安装时按任务栏的深浅色选择。
 - `LanguageProfile` 的图标序号是 DLL 中的顺序，不是资源编号，在 `WeaselTSF.rc` 中增减图标时要检查 `TEXTSERVICE_ICON_INDEX_DARK`。
 - PowerShell 脚本必须带 BOM，否则 Windows PowerShell 会把中文读成乱码。

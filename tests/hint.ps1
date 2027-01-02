@@ -60,10 +60,17 @@ foreach ($bits in 64, 32) {
     Type-Letters 'the quick brown fox jumps'; Press 0x0D; Type-Letters 'over the lazy dog'
     Check-Hint "$bits 位 输入英文后切换中文" 0xA0 "hint-shift-$bits"
     Check-Hint "$bits 位 打开大写锁定" 0x14 "hint-caps-$bits"
+    Start-Sleep -Milliseconds 300; Capture "taskbar-caps-$bits"
+    Check-Hint "$bits 位 大写锁定打开时按 Shift" 0xA0 "hint-caps-shift-$bits"
+    Wait-Gone; [Native]::Key(0xA0, $false); Press 0x08; [Native]::Key(0xA0, $true)
+    Check "$bits 位 Shift 加其他按键时不提示" (-not (Wait-Hint 700))
+    Type-Letters 'g'
+    Start-Sleep -Milliseconds 200
     Type-Letters 'abc'
     Check-Hint "$bits 位 关闭大写锁定" 0x14 "hint-caps-off-$bits"
+    Start-Sleep -Milliseconds 500; Capture "taskbar-normal-$bits"
     $text = Read-Text $output
-    Check "$bits 位 大写锁定输入大写" ($text -clike '*ABC') "[$text]"
+    Check "$bits 位 大写锁定输入大写" ($text -clike '*GABC') "[$text]"
     Press 0xA0; Wait-Gone
     Check-Hint "$bits 位 英文状态打开大写锁定" 0x14
     Check-Hint "$bits 位 英文状态关闭大写锁定" 0x14
@@ -81,6 +88,7 @@ foreach ($bits in 64, 32) {
     if (Wait-Hint 900) { $shown++ }
     $text = Read-Text $output
     Check "$bits 位 RustDesk 打字时不提示" ($shown -eq 0 -and $text -like '*你好你好') "$shown 次 [$text]"
+    Start-Sleep -Milliseconds 500; Capture "taskbar-rustdesk-$bits"
     Press 0x14; Start-Sleep 1
   }
 }
