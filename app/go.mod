@@ -6,7 +6,7 @@ go 1.27.5
 ignore ./frontend/node_modules
 
 require (
-	github.com/Rhyme-IME/rhyme-webdav v0.0.0-20270102085824-af55246fab57
+	github.com/Rhyme-IME/rhyme-webdav v0.0.0-20270102115311-ff702451be54
 	github.com/wailsapp/wails/v2 v2.17.8
 	golang.org/x/sys v0.51.0
 )

@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -22,7 +21,6 @@ import (
 	"github.com/Rhyme-IME/rhyme-windows/app/update"
 	"github.com/wailsapp/wails/v2/pkg/runtime"
 	"golang.org/x/sys/windows"
-	"golang.org/x/sys/windows/registry"
 )
 
 // version 在编译时写入，见 scripts/build.ps1。
@@ -70,9 +68,7 @@ type State struct {
 	Updates    updates  `json:"updates"`
 	// Previous 是可以退回的万象版本，没有时为空。
 	Previous string `json:"previous"`
-	// Accent 是系统强调色，依次用于浅色和深色。
-	Accent []string `json:"accent"`
-	Page   string   `json:"page"`
+	Page     string `json:"page"`
 }
 
 // SyncState 是同步页面显示的内容，不包含密码。
@@ -139,7 +135,7 @@ func (a *App) Load() State {
 func (a *App) state() State {
 	state := State{
 		Values: settings.Values{}, Version: version, Wanxiang: a.engine.wanxiangVersion(),
-		HasModel: a.engine.hasModel(), Plugins: options.LoadPlugins(a.engine.paths.Shared), Accent: accentColors(), Page: a.page,
+		HasModel: a.engine.hasModel(), Plugins: options.LoadPlugins(a.engine.paths.Shared), Page: a.page,
 	}
 	config, err := a.engine.loadPreferences()
 	if err != nil {
@@ -436,21 +432,6 @@ func (a *App) ExportLogs(onlyProblems bool) error {
 		}
 	}
 	return os.WriteFile(path, []byte(text.String()), 0o644)
-}
-
-// accentColors 读取系统强调色。浅色时用深一级的，深色时用浅两级的，与 Windows 自带的程序相同。
-func accentColors() []string {
-	fallback := []string{"#0067c0", "#4cc2ff"}
-	key, err := registry.OpenKey(registry.CURRENT_USER, `Software\Microsoft\Windows\CurrentVersion\Explorer\Accent`, registry.QUERY_VALUE)
-	if err != nil {
-		return fallback
-	}
-	defer key.Close()
-	palette, _, err := key.GetBinaryValue("AccentPalette")
-	if err != nil || len(palette) < 20 {
-		return fallback
-	}
-	return []string{"#" + hex.EncodeToString(palette[16:19]), "#" + hex.EncodeToString(palette[4:7])}
 }
 
 func open(path string) error {

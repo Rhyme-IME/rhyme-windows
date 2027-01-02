@@ -5,48 +5,46 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+
+	"github.com/Rhyme-IME/rhyme-webdav/mirror"
 )
 
-// Replace 写入一组文件，中途失败时恢复原来的内容。
+// Replace 写入一组文件，内容为 nil 时删除。中途失败时恢复原来的内容。
 func Replace(directory string, files map[string][]byte) error {
-	originals := map[string][]byte{}
-	for name := range files {
-		data, err := os.ReadFile(filepath.Join(directory, name))
-		if err != nil && !errors.Is(err, fs.ErrNotExist) {
-			return err
-		}
-		originals[name] = data
-	}
-	restore := func() error {
-		var failures error
-		for name, data := range originals {
-			path := filepath.Join(directory, name)
-			if data != nil {
-				failures = errors.Join(failures, write(path, data))
-			} else if err := os.Remove(path); !errors.Is(err, fs.ErrNotExist) {
-				failures = errors.Join(failures, err)
-			}
-		}
-		return failures
+	originals, err := Read(directory, files)
+	if err != nil {
+		return err
 	}
 	for name, data := range files {
 		if err := write(filepath.Join(directory, name), data); err != nil {
-			return errors.Join(err, restore())
+			for name, data := range originals {
+				err = errors.Join(err, write(filepath.Join(directory, name), data))
+			}
+			return err
 		}
 	}
 	return nil
 }
 
-// write 先写临时文件再改名，中断时不会留下半份配置。
+// Read 读取 files 中各个文件现在的内容，不存在的为 nil，可以交给 Replace 恢复。
+func Read(directory string, files map[string][]byte) (map[string][]byte, error) {
+	result := map[string][]byte{}
+	for name := range files {
+		data, err := os.ReadFile(filepath.Join(directory, name))
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return nil, err
+		}
+		result[name] = data
+	}
+	return result, nil
+}
+
 func write(path string, data []byte) error {
-	file, err := os.CreateTemp(filepath.Dir(path), ".settings-*")
-	if err != nil {
+	if data != nil {
+		return mirror.WriteFile(path, data, 0o644)
+	}
+	if err := os.Remove(path); !errors.Is(err, fs.ErrNotExist) {
 		return err
 	}
-	defer os.Remove(file.Name())
-	_, err = file.Write(data)
-	if err := errors.Join(err, file.Chmod(0o644), file.Close()); err != nil {
-		return err
-	}
-	return os.Rename(file.Name(), path)
+	return nil
 }

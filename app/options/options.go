@@ -125,7 +125,7 @@ type option struct {
 	valid func(string) bool
 }
 
-// Schemes 的名称与 wanxiang_algebra.yaml 一致，只收录主词库、混合编码和反查都支持的方案。与 rime-mac 的 Options.Scheme 相同。
+// Schemes 的名称与 wanxiang_algebra.yaml 一致，只收录主词库、混合编码和反查都支持的方案。与 rhyme-mac 的 Options.Scheme 相同。
 var Schemes = []string{"全拼", "自然码", "小鹤双拼", "微软双拼", "搜狗双拼", "智能ABC", "紫光双拼", "拼音加加", "国标双拼"}
 
 // 三个方案的拼写规则必须一致，否则混合编码和反查仍按原来的方案输入。

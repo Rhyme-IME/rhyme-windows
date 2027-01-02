@@ -298,26 +298,16 @@ func (e engine) applyShared(changes settings.Values) error {
 		e.resume()
 		return err
 	}
-	originals := map[string][]byte{}
-	for name := range files {
-		data, err := os.ReadFile(filepath.Join(e.paths.User, name))
-		if err != nil && !errors.Is(err, fs.ErrNotExist) {
-			e.resume()
-			return err
-		}
-		originals[name] = data
+	originals, err := options.Read(e.paths.User, files)
+	if err != nil {
+		e.resume()
+		return err
 	}
 	if err := options.Replace(e.paths.User, files); err != nil {
 		e.resume()
 		return err
 	}
 	if err := e.deploy(); err != nil {
-		for name, data := range originals {
-			if data == nil {
-				err = errors.Join(err, os.Remove(filepath.Join(e.paths.User, name)))
-				delete(originals, name)
-			}
-		}
 		return errors.Join(err, options.Replace(e.paths.User, originals), e.deploy())
 	}
 	e.warmUp()

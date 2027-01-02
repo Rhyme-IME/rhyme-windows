@@ -62,8 +62,8 @@ export function PluginPage({ plugin }: { plugin: Plugin }) {
         <Card><Toggle name={optionName(plugin, "enabled")} title="启用插件" detail={`版本 ${plugin.version}`} /></Card>
         <Note>{plugin.summary}{replacesEnglish(plugin) && "启用后代替“输入”里的英文候选。"}插件选项只保存在本机。</Note>
       </div>
-      {rules.length > 0 && <Section title="识别规则" icon={IconAdjustmentsHorizontal}>{rules.map(option)}</Section>}
-      {words.length > 0 && <Section title="例外词表" icon={IconList}>{words.map(option)}</Section>}
+      {rules.length > 0 && <Section title="选项" icon={IconAdjustmentsHorizontal}>{rules.map(option)}</Section>}
+      {words.length > 0 && <Section title="词表" icon={IconList}>{words.map(option)}</Section>}
     </>
   )
 }

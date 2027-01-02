@@ -127,7 +127,7 @@ type rimeContext struct {
 	labels                                  **byte
 }
 
-// 界面需要的配置，万象改名时在试运行中发现。与 rime-mac 的 Engine.required 一致。
+// 界面需要的配置，万象改名时在试运行中发现。与 rhyme-mac 的 Engine.required 一致。
 // 量词列表不在其中：关闭“数字后量词优先”时用户的补丁会把它留空，试运行会误以为缺少。
 var requiredSettings = []string{
 	"menu/page_size", "speller/initials", "translator/enable_completion", "translator/contextual_suggestions",

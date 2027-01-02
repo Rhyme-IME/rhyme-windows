@@ -53,7 +53,6 @@ export type State = {
   updates: { time: string; app: Package | null; wanxiang: Package | null; model: Package | null }
   /** 可以退回的万象版本，没有时为空。 */
   previous: string
-  accent: string[]
   page: string
 }
 

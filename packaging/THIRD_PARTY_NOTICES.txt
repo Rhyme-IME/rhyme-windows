@@ -5,7 +5,7 @@
 程序中还包含以下组件，各自遵循原有协议。
 
 万象拼音标准版（amzxyz）
-https://github.com/amzxyz/rime_wanxiang
+https://github.com/amzxyz/rime-wanxiang
 以 CC BY 4.0 协议发布：https://creativecommons.org/licenses/by/4.0/
 改动：替换 Windows 皮肤 weasel.yaml，加入插件的文件，其余文件未修改。
 

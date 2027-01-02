@@ -38,7 +38,7 @@ const state: State = {
   updates: query.has("updates")
     ? { time: new Date().toISOString(), app: { version: "0.2.0", size: 26e6 }, wanxiang: { version: "18.5.0", size: 26e6 }, model: { version: "LTS", size: 384e6 } }
     : { time: "0001-01-01T00:00:00Z", app: null, wanxiang: null, model: null },
-  accent: ["#0067c0", "#4cc2ff"], page: query.get("page") ?? "",
+  page: query.get("page") ?? "",
 }
 if (query.has("empty")) state.plugins = []
 if (query.has("locked")) for (const key of ["scheme", "renderer", "theme", "font_size"]) delete state.values[key]
