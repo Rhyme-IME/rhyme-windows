@@ -36,6 +36,8 @@ const (
 type Options struct {
 	wanxiang  *settings.Config
 	documents map[string]*settings.Document
+	// own 是不与其他设备同步的选项，包括插件的。
+	own map[string]option
 }
 
 // Load 读取选项。没有安装万象时返回 settings.ErrNotInstalled。
@@ -44,7 +46,8 @@ func Load(paths Paths) (*Options, error) {
 	if err != nil {
 		return nil, err
 	}
-	result := &Options{wanxiang, map[string]*settings.Document{"wanxiang": wanxiang.Document}}
+	result := &Options{wanxiang, map[string]*settings.Document{"wanxiang": wanxiang.Document}, pluginOptions(LoadPlugins(paths.Shared))}
+	maps.Copy(result.own, local)
 	for name, suffix := range map[string]string{mixedFile: ".schema.yaml", reverseFile: ".schema.yaml", defaultFile: ".yaml", weaselFile: ".yaml"} {
 		// 用户目录中的同名文件优先，与 librime 一致。
 		base := filepath.Join(paths.User, name+suffix)
@@ -63,7 +66,7 @@ func customName(name string) string { return name + ".custom.yaml" }
 // Values 返回可以修改的选项。万象选项的名称与同步用的名称相同，其余见 local。
 func (o *Options) Values() settings.Values {
 	result := o.wanxiang.Values()
-	for key, option := range local {
+	for key, option := range o.own {
 		if value, ok := option.read(o); ok {
 			result[key] = value
 		}
@@ -83,7 +86,7 @@ func (o *Options) Apply(changes settings.Values) (map[string][]byte, error) {
 		if _, ok := current[key]; !ok {
 			return nil, fmt.Errorf("无法修改选项 %s", key)
 		}
-		if _, ok := local[key]; ok {
+		if _, ok := o.own[key]; ok {
 			own[key] = value
 		} else {
 			shared[key] = value
@@ -94,10 +97,10 @@ func (o *Options) Apply(changes settings.Values) (map[string][]byte, error) {
 		return nil, err
 	}
 	for _, key := range slices.Sorted(maps.Keys(own)) {
-		if !local[key].valid(own[key]) {
+		if !o.own[key].valid(own[key]) {
 			return nil, fmt.Errorf("选项 %s 的取值无效", key)
 		}
-		if err := local[key].write(o, own[key]); err != nil {
+		if err := o.own[key].write(o, own[key]); err != nil {
 			return nil, fmt.Errorf("修改选项 %s：%w", key, err)
 		}
 	}

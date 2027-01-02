@@ -1,8 +1,9 @@
-import { useId, type ReactNode } from "react"
+import { useId, useState, type ReactNode } from "react"
 import { IconMinus, IconPlus } from "@tabler/icons-react"
 import { cn } from "@/lib/utils"
 import { useStore } from "@/lib/store"
 import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Switch } from "@/components/ui/switch"
 
@@ -59,6 +60,30 @@ export function Choice({ name, title, detail, disabled, items }: OptionProps & {
           {items.map(([value, title]) => <SelectItem key={value} value={value}>{title}</SelectItem>)}
         </SelectContent>
       </Select>
+    </Row>
+  )
+}
+
+/** 每次修改都要重新部署，所以按回车或离开输入框后才保存。 */
+export function TextOption({ name, title, detail, disabled, placeholder }: OptionProps & { placeholder?: string }) {
+  const { values, change } = useStore()
+  const id = useId()
+  const [draft, setDraft] = useState<string>()
+  const saved = values[name]
+  const isLocked = saved === undefined
+  const save = () => {
+    const text = draft?.trim().replace(/\s+/g, " ")
+    setDraft(undefined)
+    if (text !== undefined && text !== saved) change({ [name]: text })
+  }
+  return (
+    <Row title={title} detail={isLocked ? lockedText : detail} htmlFor={id}>
+      <Input
+        id={id} className="w-56 text-sm" spellCheck={false} autoCapitalize="off" autoComplete="off" placeholder={placeholder}
+        value={draft ?? saved ?? ""} disabled={isLocked || disabled}
+        onChange={(event) => setDraft(event.target.value)} onBlur={save}
+        onKeyDown={(event) => { if (event.key === "Enter" && !event.nativeEvent.isComposing) event.currentTarget.blur() }}
+      />
     </Row>
   )
 }

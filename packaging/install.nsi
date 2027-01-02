@@ -83,6 +83,7 @@ Section
   SetOutPath "$INSTDIR\data"
   File /r "${WANXIANG}\*.*"
   File /r "${RESOURCES}\*.*"
+  File /r "${PLUGINS}\*.*"
   SetOutPath "$INSTDIR"
 
   ExecWait '"$INSTDIR\RimeWindowsSetup.exe" /s' $0

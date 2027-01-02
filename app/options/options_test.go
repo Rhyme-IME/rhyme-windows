@@ -1,6 +1,7 @@
 package options
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -116,6 +117,60 @@ func Test每一项都能修改并读回(t *testing.T) {
 	// 换绘制方式时，字号的单位不同，恢复为默认值。
 	if values := change(t, paths, settings.Values{"renderer": "classic"}); values["font_size"] != "11" || values["theme"] != "system" {
 		t.Error(values)
+	}
+}
+
+func Test插件(t *testing.T) {
+	paths := prepare(t, map[string]string{"wanxiang.custom.yaml": "# 手写\npatch:\n  translator/enable_completion: false\n"})
+	folder := filepath.Join(paths.Shared, "plugins", "smart_english")
+	manifest, err := os.ReadFile("../../plugins/smart-english/plugin.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := errors.Join(os.MkdirAll(folder, 0o755), os.WriteFile(filepath.Join(folder, "plugin.json"), manifest, 0o644)); err != nil {
+		t.Fatal(err)
+	}
+	const prefix = "plugin/smart_english/"
+	current, err := Load(paths)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if values := current.Values(); values[prefix+"enabled"] != "false" || values[prefix+"min_length"] != "5" || values[prefix+"protect_pinyin"] != "true" {
+		t.Error(values)
+	}
+	for _, changes := range []settings.Values{
+		{prefix + "enabled": "true"}, {prefix + "enabled": "false"}, {prefix + "enabled": "true", "fuzzy/nl": "true"},
+		{prefix + "min_length": "3", prefix + "protect_pinyin": "false"},
+		{prefix + "always_english": "api=API cpp=C++ women"}, {prefix + "always_english": "gpt=GPT"}, {prefix + "always_english": ""},
+	} {
+		values := change(t, paths, changes)
+		for key, want := range changes {
+			if values[key] != want {
+				t.Errorf("%s 是 %q，应为 %q", key, values[key], want)
+			}
+		}
+	}
+	got := text(t, paths, "wanxiang.custom.yaml")
+	if strings.Count(got, "lua_filter@*smart_english*F") != 1 || !strings.Contains(got, "# 手写\n") || !strings.Contains(got, "enable_completion: false") {
+		t.Error(got)
+	}
+	if current, err = Load(paths); err != nil {
+		t.Fatal(err)
+	}
+	for key, value := range map[string]string{"min_length": "1", "protect_pinyin": "x", "always_english": "a=\"b\""} {
+		if _, err := current.Apply(settings.Values{prefix + key: value}); err == nil {
+			t.Errorf("%s 应拒绝 %q", key, value)
+		}
+	}
+	// 用户用其他写法改过过滤器时，不修改。
+	if err := os.WriteFile(filepath.Join(paths.User, "wanxiang.custom.yaml"), []byte("patch:\n  engine/filters: []\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if current, err = Load(paths); err != nil {
+		t.Fatal(err)
+	}
+	if value, ok := current.Values()[prefix+"enabled"]; ok {
+		t.Errorf("不应能修改，得到 %q", value)
 	}
 }
 

@@ -44,11 +44,12 @@ type App struct {
 // State 是界面显示的全部内容。
 type State struct {
 	// Values 不包含由手写的配置文件决定、界面无法修改的选项。
-	Values   settings.Values `json:"values"`
-	Problem  string          `json:"problem"`
-	Version  string          `json:"version"`
-	Wanxiang string          `json:"wanxiang"`
-	HasModel bool            `json:"hasModel"`
+	Values   settings.Values  `json:"values"`
+	Problem  string           `json:"problem"`
+	Version  string           `json:"version"`
+	Wanxiang string           `json:"wanxiang"`
+	HasModel bool             `json:"hasModel"`
+	Plugins  []options.Plugin `json:"plugins"`
 	// Accent 是系统强调色，依次用于浅色和深色。
 	Accent []string `json:"accent"`
 	Page   string   `json:"page"`
@@ -92,7 +93,7 @@ func (a *App) Load() State {
 func (a *App) state() State {
 	state := State{
 		Values: settings.Values{}, Version: version, Wanxiang: a.engine.wanxiangVersion(),
-		HasModel: a.engine.hasModel(), Accent: accentColors(), Page: a.page,
+		HasModel: a.engine.hasModel(), Plugins: options.LoadPlugins(a.engine.paths.Shared), Accent: accentColors(), Page: a.page,
 	}
 	current, err := options.Load(a.engine.paths)
 	if err != nil {

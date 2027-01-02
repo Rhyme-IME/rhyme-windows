@@ -7,6 +7,7 @@ Windows 输入法，中文名“韵”，英文名 Rhyme。方案和进度见 `d
 - `vendor/weasel`：小狼毫的分支（`Rhyme-IME/rhyme-weasel` 的 `product` 分支），Git 子模块。
 - `app`：设置程序（Go + Wails），由托盘和语言栏的“输入法设定”打开。`options` 读写选项，不依赖 Windows，可在 Mac 上测试；`frontend` 是界面。
 - `resources`：覆盖到万象目录中的文件，目前只有候选窗样式。
+- 插件：代码在 rhyme-smart-english 仓库，与 iOS、Mac 共用，子模块为 `plugins/smart-english`。`scripts/build.ps1` 把它装到 `data/plugins`（清单）和 `data/lua`（脚本）。
 - `packaging/install.nsi`：安装程序。
 - `scripts`：`setup-dev.ps1` 安装编译工具，`build.ps1` 编译并打包。`remote-*.sh` 在 Mac 上运行，操作 Windows 开发机（默认 `win11-dev`）。
 - `tests`：在 Windows 上运行的测试。
@@ -24,6 +25,7 @@ scripts/remote-desktop.sh 'tests\typing.ps1'
 scripts/remote-desktop.sh 'tests\appearance.ps1' -Name ours
 scripts/remote-desktop.sh 'tests\settings-apply.ps1'
 scripts/remote-desktop.sh 'tests\settings.ps1'
+scripts/remote-desktop.sh 'tests\plugins.ps1'
 ```
 
 改设置程序时，先在 `app` 中运行 `go test ./options && GOOS=windows go vet ./...`，在 `app/frontend` 中运行 `npm run lint && npm run build`。`npm run dev` 可在浏览器中用演示数据查看界面，地址加 `?locked`、`?broken` 或 `?fail` 查看各种异常状态。
@@ -50,6 +52,7 @@ scripts/remote-desktop.sh 'tests\settings.ps1'
 - ssh 的会话没有桌面，涉及窗口、输入和截图的操作用 `remote-desktop.sh`。发送按键前要确认前台是测试窗口。
 - 设置界面的页面、选项名称和说明与 rhyme-mac 的 `Sources/SettingsWindow.swift` 一致，修改时两边都要检查。
 - 设置程序不另存一份选项，直接读写用户目录的配置文件，规则在 rhyme-webdav 的 `settings` 包。无法识别的写法不修改，界面上显示为禁用。
+- 插件的选项在 `options/plugins.go`，名称为 `plugin/<插件>/<选项>`，写入 `wanxiang.custom.yaml`，不参与同步。关闭时只写 `enabled: false`，保留过滤器的注册。万象改从用户目录读取后，要把插件文件一起放过去。
 - 读写选项前要先让输入法进入维护状态：在状态面板中切换的开关保存在它的内存里，会话结束时才写入 `user.yaml`，直接写会被覆盖。
 - 部署程序总是返回成功，是否出错看 librime 的错误日志，见 `engine.problemLog`。
 - `app` 引用 rhyme-webdav 的公共包，先推送那边的提交，再用 `go get` 更新。同时修改两边时，在本机用 `go.work` 引用旁边的目录，它不进入 git。

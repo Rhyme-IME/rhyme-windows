@@ -1,5 +1,5 @@
 import { useEffect, useState, type CSSProperties } from "react"
-import { IconAlertTriangle, IconBrush, IconCircleArrowDown, IconCircleCheck, IconFileText, IconKeyboard, IconListNumbers, IconRefresh, type Icon } from "@tabler/icons-react"
+import { IconAlertTriangle, IconBrush, IconCircleArrowDown, IconCircleCheck, IconFileText, IconKeyboard, IconListNumbers, IconPuzzle, IconRefresh, type Icon } from "@tabler/icons-react"
 import { Button } from "@/components/ui/button"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Spinner } from "@/components/ui/spinner"
@@ -10,6 +10,7 @@ import { AppearancePage } from "@/pages/appearance"
 import { CandidatesPage } from "@/pages/candidates"
 import { InputPage } from "@/pages/input"
 import { LogPage } from "@/pages/log"
+import { PluginsPage } from "@/pages/plugins"
 import { SyncPage } from "@/pages/sync"
 import { UpdatePage } from "@/pages/update"
 
@@ -17,6 +18,7 @@ import { UpdatePage } from "@/pages/update"
 const pages: { id: string; title: string; icon: Icon; color: string; content: () => React.ReactNode }[] = [
   { id: "input", title: "输入", icon: IconKeyboard, color: "#8e8e93", content: InputPage },
   { id: "candidates", title: "候选", icon: IconListNumbers, color: "#f08300", content: CandidatesPage },
+  { id: "plugins", title: "插件", icon: IconPuzzle, color: "#e0457b", content: PluginsPage },
   { id: "appearance", title: "外观", icon: IconBrush, color: "#a550d4", content: AppearancePage },
   { id: "sync", title: "同步", icon: IconRefresh, color: "#2fa84f", content: SyncPage },
   { id: "update", title: "更新", icon: IconCircleArrowDown, color: "#2a9db0", content: UpdatePage },

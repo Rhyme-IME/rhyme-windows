@@ -95,6 +95,15 @@ if (-not (Test-Path "$wanxiang\version.txt") -or (Get-Content "$wanxiang\version
   Invoke-Checked '解压万象' { & 'C:\Program Files\7-Zip\7z.exe' x $archive "-o$wanxiang" -y -bso0 -bsp0 }
 }
 
+# 插件与 iOS、Mac 共用，是 Git 子模块。
+$plugin = "$root\plugins\smart-english"
+if (-not (Test-Path "$plugin\plugin.json")) { throw '缺少插件，需要先运行 git submodule update --init' }
+$plugins = "$root\build\plugins"
+if (Test-Path $plugins) { Remove-Item -Recurse -Force $plugins }
+New-Item -ItemType Directory -Force "$plugins\plugins\smart_english", "$plugins\lua" | Out-Null
+Copy-Item "$plugin\plugin.json" "$plugins\plugins\smart_english"
+Copy-Item "$plugin\lua\*.lua" "$plugins\lua"
+
 Step '编译设置程序'
 $settings = "$root\build\RimeWindowsSettings.exe"
 Push-Location "$root\app\frontend"
@@ -122,5 +131,5 @@ try {
 } finally { Pop-Location }
 
 Step '生成安装包'
-Invoke-Checked '生成安装包' { & "${env:ProgramFiles(x86)}\NSIS\makensis.exe" /V2 /INPUTCHARSET UTF8 "/DVERSION=$product" "/DWEASEL=$Source" "/DWANXIANG=$wanxiang" "/DRESOURCES=$root\resources" "/DSETTINGS=$settings" "/DOUTPUT=$root\dist\rhyme-windows-$product.exe" "$root\packaging\install.nsi" }
+Invoke-Checked '生成安装包' { & "${env:ProgramFiles(x86)}\NSIS\makensis.exe" /V2 /INPUTCHARSET UTF8 "/DVERSION=$product" "/DWEASEL=$Source" "/DWANXIANG=$wanxiang" "/DRESOURCES=$root\resources" "/DPLUGINS=$plugins" "/DSETTINGS=$settings" "/DOUTPUT=$root\dist\rhyme-windows-$product.exe" "$root\packaging\install.nsi" }
 Step "完成：dist\rhyme-windows-$product.exe"

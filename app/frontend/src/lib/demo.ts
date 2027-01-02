@@ -11,10 +11,23 @@ const state: State = {
     english: "true", english_chinese: "false", english_spacing: "smart", page_size: "6", script: "s2s",
     emoji: "false", tone_display: "false", charset_filter: "false", user_predict: "reorder", max_context_length: "8",
     contextual_suggestions: "false", fallback_reorder: "false",
+    "plugin/smart_english/enabled": "true", "plugin/smart_english/min_length": "5", "plugin/smart_english/protect_pinyin": "true",
+    "plugin/smart_english/always_chinese": "", "plugin/smart_english/always_english": "api=API",
     ...Object.fromEntries(["z_zh", "c_ch", "s_sh", "nl", "hf", "rl", "ry", "kg", "en_eng", "in_ing"].map((name) => [`fuzzy/${name}`, "false"])),
   },
   problem: query.has("broken") ? "weasel.custom.yaml：格式错误：yaml: line 3: mapping values are not allowed in this context" : "",
-  version: "0.1.0", wanxiang: "18.4.3", hasModel: false, accent: ["#0067c0", "#4cc2ff"], page: query.get("page") ?? "",
+  version: "0.1.0", wanxiang: "18.4.3", hasModel: false,
+  plugins: [{
+    id: "smart_english", name: "智能英文", version: "0.1.0", replaces: ["english"],
+    summary: "中文模式下输入完整的英文单词时，把它放在首选，例如 windows 得到 Windows。能拼成完整拼音的输入保持中文。仅用于全拼。",
+    options: [
+      { key: "min_length", kind: "number", title: "最短长度", detail: "少于这个字母数时不查英文", placeholder: "", default: "5", min: 2, max: 12 },
+      { key: "protect_pinyin", kind: "flag", title: "完整拼音保护", detail: "women、shanghai 等能拼成完整拼音的输入不提升英文", placeholder: "", default: "true", min: 0, max: 0 },
+      { key: "always_chinese", kind: "words", title: "始终中文", detail: "这些输入不提升英文，以空格分隔", placeholder: "apple hello", default: "", min: 0, max: 0 },
+      { key: "always_english", kind: "words", title: "指定英文", detail: "不受长度和拼音保护限制，以空格分隔。与“始终中文”重复时，以“始终中文”为准", placeholder: "api=API women", default: "", min: 0, max: 0 },
+    ],
+  }],
+  accent: ["#0067c0", "#4cc2ff"], page: query.get("page") ?? "",
 }
 if (query.has("locked")) for (const key of ["scheme", "renderer", "theme", "font_size"]) delete state.values[key]
 

@@ -12,7 +12,8 @@ const fuzzy = [
 ]
 
 export function InputPage() {
-  const { values } = useStore()
+  const { values, plugins } = useStore()
+  const replacing = plugins.find(({ id, replaces }) => replaces.includes("english") && values[`plugin/${id}/enabled`] === "true")
   return (
     <>
       <Section footer="修改后需要几秒重新部署，期间只能输入英文。">
@@ -33,7 +34,7 @@ export function InputPage() {
         <Toggle name="mixedcode_completion" title="混合编码自动补全" disabled={values.mixedcode === "false"} />
       </Section>
       <Section title="英文">
-        <Toggle name="english" title="英文候选" />
+        <Toggle name="english" title="英文候选" detail={replacing && `已由插件“${replacing.name}”代替`} disabled={replacing !== undefined} />
         <Toggle name="english_chinese" title="显示中文翻译" disabled={values.english === "false"} />
         <Choice name="english_spacing" title="自动加空格" items={[["off", "不加空格"], ["smart", "连续输入英文时"], ["before", "单词前"], ["after", "单词后"]]} />
       </Section>

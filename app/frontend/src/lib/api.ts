@@ -1,6 +1,20 @@
 /** 与后台的接口，名称和字段与 app_windows.go 一致。 */
 export type Values = Record<string, string>
 
+export type PluginOption = {
+  key: string
+  kind: "flag" | "number" | "words"
+  title: string
+  detail: string
+  placeholder: string
+  default: string
+  min: number
+  max: number
+}
+
+/** 随程序内置的插件，选项的名称为 plugin/<插件>/<选项>。 */
+export type Plugin = { id: string; name: string; version: string; summary: string; replaces: string[]; options: PluginOption[] }
+
 export type State = {
   /** 缺少的选项由手写的配置文件决定，不能在界面上修改。 */
   values: Values
@@ -8,6 +22,7 @@ export type State = {
   version: string
   wanxiang: string
   hasModel: boolean
+  plugins: Plugin[]
   accent: string[]
   page: string
 }

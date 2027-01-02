@@ -2,3 +2,6 @@
 	path = vendor/weasel
 	url = https://github.com/Rhyme-IME/rhyme-weasel.git
 	branch = product
+[submodule "plugins/smart-english"]
+	path = plugins/smart-english
+	url = https://github.com/Rhyme-IME/rhyme-smart-english.git
