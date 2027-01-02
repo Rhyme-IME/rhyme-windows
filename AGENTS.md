@@ -24,6 +24,7 @@ scripts/remote-desktop.sh 'tests\install-location.ps1' -Ours '.\dist\rhyme-windo
 scripts/remote-desktop.sh 'tests\shared-data.ps1'
 scripts/remote-desktop.sh 'tests\pipe.ps1'
 scripts/remote-desktop.sh 'tests\typing.ps1'
+scripts/remote-desktop.sh 'tests\hint.ps1'
 scripts/remote-desktop.sh 'tests\appearance.ps1' -Name ours
 scripts/remote-desktop.sh 'tests\settings-apply.ps1'
 scripts/remote-desktop.sh 'tests\settings.ps1'
@@ -54,7 +55,8 @@ scripts/remote-desktop.sh 'tests\latency.ps1'
 - 候选窗由各个程序里的 DLL 绘制，改了绘制代码后，要重新启动测试用的程序。
 - 仿微软拼音的候选窗在 `WeaselUI/NativeLayout.*` 和 `NativePanel.cpp`，尺寸从截图量得。启用条件见 `IsNativeLayout`，不满足时使用原版的布局和绘制。
 - 中英提示由服务端的窗口显示，按它所在位置的屏幕亮度选择黑或白。只在内存中计算，不保存画面。显示期间要重复判断：新打开的窗口可能还没有画完。
-- 大写锁定不直接转发给 librime，由 `_DeferCapsLock` 等到打字时再补发：两端状态不同时，RustDesk 会在每个按键前后各按一次大写锁定，而 librime 每次收到都会清空未上屏的内容。
+- 提示的位置由程序中的 DLL 提供：平时不打字就不更新，所以在 Shift、Ctrl、大写锁定和语言栏切换之前用 `_UpdateHintPosition` 先发一次。其他按键不查询，避免拖慢打字。
+- 大写锁定不直接转发给 librime，由 `_DeferCapsLock` 等到打字时再补发，或者停稳 200 毫秒后由 `ApplyCapsLock` 切换并显示提示。服务端的窗口线程只能用 `try_lock` 取得全局锁，等待会与管道线程互相卡住。推迟的原因：两端状态不同时，RustDesk 会在每个按键前后各按一次大写锁定，而 librime 每次收到都会清空未上屏的内容。
 - 任务栏不会为第三方输入法的图标换色，所以黑白各有一套。“中”“英”随主题切换；“韵”由系统从注册信息读取，只在安装时按任务栏的深浅色选择。
 - `LanguageProfile` 的图标序号是 DLL 中的顺序，不是资源编号，在 `WeaselTSF.rc` 中增减图标时要检查 `TEXTSERVICE_ICON_INDEX_DARK`。
 - PowerShell 脚本必须带 BOM，否则 Windows PowerShell 会把中文读成乱码。
@@ -63,7 +65,7 @@ scripts/remote-desktop.sh 'tests\latency.ps1'
 - 设置程序不另存一份选项，直接读写用户目录的配置文件，规则在 rhyme-webdav 的 `settings` 包。无法识别的写法不修改，界面上显示为禁用。
 - 插件的选项在 `options/plugins.go`，名称为 `plugin/<插件>/<选项>`，写入 `wanxiang.custom.yaml`，不参与同步。关闭时只写 `enabled: false`，保留过滤器的注册。万象改从用户目录读取后，要把插件文件一起放过去。
 - 设置界面和后台程序是两个进程，用 `acquire` 的命名锁协调：`task` 保证只有一项同步或更新，修改配置、合并和部署时还要持有 `engine`。部署程序同时只能运行一个，合并时遇到另一个会弹出提示框。
-- 同步的规则在 rhyme-webdav 的 `mirror` 和 `settings` 包，不在这里另写。首次同步以服务器为准，`SyncSettings` 的 `primary` 传 `false`。
+- 同步的规则在 rhyme-webdav 的 `mirror` 和 `settings` 包，不在这里另写。万象设置首次同步以哪台设备为准，在服务端的网页中选择，由 `mirror` 读取。
 - 输入法只在启动时读取万象的目录，语法模型在它退出后才能替换，所以切换版本和更换模型都要经过 `restarted`。
 - 更新后的万象在用户目录中，候选窗样式和插件要按 `data/overlay.txt` 复制过去。清单由 `build.ps1` 生成，安装程序部署前用 `--prepare` 再同步一次。
 - 新版本的万象必须先由 `--trial` 子进程试运行：librime 每个进程只能有一个实例。界面新增依赖的万象配置时，加入 `requiredSettings`。

@@ -244,14 +244,14 @@ func (e engine) deployer(argument string) *exec.Cmd {
 
 func (e engine) settingsState() string { return e.file("settings-state.json") }
 
-// syncSettings 同步万象设置，返回从其他设备更新的项数。首次同步以服务器为准。
+// syncSettings 同步万象设置，返回从其他设备更新的项数。首次同步以网页中选择的设备为准。
 func (e engine) syncSettings(ctx context.Context, remote *mirror.Mirror, report func(string)) (int, error) {
 	report("正在同步万象设置")
 	local, err := e.sharedValues()
 	if err != nil {
 		return 0, err
 	}
-	count, err := remote.SyncSettings(ctx, e.settingsState(), local, false, e.applyShared)
+	count, err := remote.SyncSettings(ctx, e.settingsState(), local, e.applyShared)
 	if err != nil && !errors.Is(err, errTyping) {
 		err = fmt.Errorf("同步设置：%w", err)
 	}

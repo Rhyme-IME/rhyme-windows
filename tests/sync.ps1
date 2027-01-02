@@ -95,7 +95,9 @@ try {
   Check '首次以服务器为准' ($result.text -like '*更新 3 项设置') ($result | ConvertTo-Json -Compress)
   Check '写入补丁' ((Get-Values) -match 'enable_correction: true' -and (Get-Values) -match 'page_size: 7')
   Check '写入状态面板的开关' ([IO.File]::ReadAllText("$data\user\user.yaml") -match 'emoji: true')
-  Check '没有修改过时不上传默认值' ((Read-Server "$device\wanxiang-settings.json") -notlike '*english_spacing*')
+  # 服务器上没有的项由本机补上，时间是小于 1000 的序号，不会盖过其他设备真正的修改。
+  $uploaded = (Read-Server "$device\wanxiang-settings.json" | ConvertFrom-Json).items
+  Check '补上的初始值不算修改' ($uploaded.english_spacing.time -ge 1 -and $uploaded.english_spacing.time -lt 1000) ($uploaded | ConvertTo-Json -Compress)
   [IO.File]::WriteAllText("$data\user\wanxiang.custom.yaml", ((Get-Values) -replace 'page_size: 7', 'page_size: 5'))
   Invoke-Task sync | Out-Null
   $uploaded = (Read-Server "$device\wanxiang-settings.json" | ConvertFrom-Json).items
@@ -113,6 +115,10 @@ try {
   Send-File 'clipboard.txt' "来自手机`n第二行"
   Check '取回' (Wait-For 10 { (Read-Clipboard) -eq "来自手机`r`n第二行" }) ((Read-Clipboard))
   Write-Host "      用时 $($timer.ElapsedMilliseconds) 毫秒"
+  Write-Clipboard '取回后在电脑上复制'
+  Check '取回后再次上传' (Wait-For 10 { (Read-Server 'clipboard.txt') -eq '取回后在电脑上复制' }) (Read-Server 'clipboard.txt')
+  Send-File 'clipboard.txt' "来自手机`n第二行"
+  Check '再次取回' (Wait-For 10 { (Read-Clipboard) -eq "来自手机`r`n第二行" }) ((Read-Clipboard))
   $secret = New-Object Windows.Forms.DataObject
   $secret.SetText('保密的内容'); $secret.SetData('ExcludeClipboardContentFromMonitorProcessing', (New-Object IO.MemoryStream (, [byte[]](1, 0, 0, 0))))
   Write-Clipboard $secret; Start-Sleep 3
