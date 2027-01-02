@@ -34,7 +34,7 @@ export function SyncPage() {
             </Row>
             <PreferenceToggle
               name="syncsClipboard" title="同步剪贴板" isOn={sync.syncsClipboard}
-              detail={sync.syncsClipboard && sync.clipboardProblem ? <span className="text-destructive">{sync.clipboardProblem}</span> : "只同步文字。不能与 RimeSync 的剪贴板同步同时开启"}
+              detail={sync.syncsClipboard && sync.clipboardProblem ? <span className="text-destructive">{sync.clipboardProblem}</span> : "只同步文字"}
             />
           </Section>
           <Device />

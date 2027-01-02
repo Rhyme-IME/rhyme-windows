@@ -265,9 +265,6 @@ func (a *App) SetPreference(name string, isOn bool) (State, error) {
 		case "syncsSettings":
 			config.SyncsSettings = isOn
 		case "syncsClipboard":
-			if isOn && isRunning("RimeSync.exe") {
-				return errors.New("RimeSync 正在运行，两者不能同时同步剪贴板，需要先退出 RimeSync")
-			}
 			config.SyncsClipboard = isOn
 		case "autoUpdate":
 			config.AutoUpdate = isOn
