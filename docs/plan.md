@@ -89,7 +89,7 @@ rime-windows/
 ## 5. 目录
 
 ```
-C:\Program Files\rime-windows\          程序和 librime，需要管理员权限
+C:\Program Files\rime-windows\          程序和 librime，需要管理员权限，安装时可选择其他位置
 %LocalAppData%\rime-windows\
   wanxiang\18.4.3\                      万象原版文件，不修改
   wanxiang\18.4.2\                      上一个版本，用于退回

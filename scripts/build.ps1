@@ -131,5 +131,32 @@ try {
 } finally { Pop-Location }
 
 Step '生成安装包'
-Invoke-Checked '生成安装包' { & "${env:ProgramFiles(x86)}\NSIS\makensis.exe" /V2 /INPUTCHARSET UTF8 "/DVERSION=$product" "/DWEASEL=$Source" "/DWANXIANG=$wanxiang" "/DRESOURCES=$root\resources" "/DPLUGINS=$plugins" "/DSETTINGS=$settings" "/DOUTPUT=$root\dist\rhyme-windows-$product.exe" "$root\packaging\install.nsi" }
+# 要安装的文件全部集中到这里，再生成文件表。安装程序只按文件表删除，不会删除用户放进去的文件。
+$package = "$root\build\package"
+if (Test-Path $package) { Remove-Item -Recurse -Force $package }
+New-Item -ItemType Directory -Force "$package\data" | Out-Null
+@{
+  'weasel.dll' = "$Source\output\weasel.dll"
+  'weaselx64.dll' = "$Source\output\weaselx64.dll"
+  'rime.dll' = "$Source\output\rime.dll"
+  'RimeWindowsServer.exe' = "$Source\output\WeaselServer.exe"
+  'RimeWindowsDeployer.exe' = "$Source\output\WeaselDeployer.exe"
+  'RimeWindowsSetup.exe' = "$Source\output\WeaselSetup.exe"
+  'RimeWindowsSettings.exe' = $settings
+  'WeaselLanguageProfile.ps1' = "$Source\WeaselSetup\WeaselLanguageProfile.ps1"
+  'start_service.bat' = "$Source\output\start_service.bat"
+  'stop_service.bat' = "$Source\output\stop_service.bat"
+  'LICENSE.txt' = "$Source\LICENSE.txt"
+  'THIRD_PARTY_NOTICES.txt' = "$root\packaging\THIRD_PARTY_NOTICES.txt"
+}.GetEnumerator() | ForEach-Object { Copy-Item $_.Value "$package\$($_.Key)" }
+# 后面的覆盖前面的同名文件。
+foreach ($directory in $wanxiang, "$root\resources", $plugins) { Copy-Item -Recurse -Force "$directory\*" "$package\data" }
+# 先列文件，再由内到外列文件夹。卸载程序在安装时生成，不在 package 中。
+$files = @(Get-ChildItem $package -Recurse -File -Force | ForEach-Object { $_.FullName.Substring($package.Length + 1) }) + 'uninstall.exe'
+$directories = @(Get-ChildItem $package -Recurse -Directory -Force | ForEach-Object { $_.FullName.Substring($package.Length + 1) + '\' } | Sort-Object Length -Descending)
+$invalid = $files | Where-Object { $_ -eq 'files.txt' -or $_.Contains('..') }
+if ($invalid) { throw "文件名不能用于安装：$($invalid -join '，')" }
+# NSIS 按 UTF-16 读取，不带 BOM。
+[IO.File]::WriteAllLines("$root\build\files.txt", [string[]]($files + $directories), (New-Object Text.UnicodeEncoding $false, $false))
+Invoke-Checked '生成安装包' { & "${env:ProgramFiles(x86)}\NSIS\makensis.exe" /V2 /INPUTCHARSET UTF8 "/DVERSION=$product" "/DWEASEL=$Source" "/DPACKAGE=$package" "/DFILES=$root\build\files.txt" "/DOUTPUT=$root\dist\rhyme-windows-$product.exe" "$root\packaging\install.nsi" }
 Step "完成：dist\rhyme-windows-$product.exe"

@@ -3,7 +3,7 @@ param([switch]$Dark, [string]$Captures = "$PSScriptRoot\..\captures")
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 . "$PSScriptRoot\desktop.ps1"
-$program = 'C:\Program Files\rime-windows\RimeWindowsSettings.exe'
+$program = "$((Get-ItemProperty 'HKLM:\SOFTWARE\WOW6432Node\rime-windows').WeaselRoot)\RimeWindowsSettings.exe"
 $suffix = if ($Dark) { '-dark' } else { '' }
 Get-Process RimeWindowsSettings -ErrorAction SilentlyContinue | Stop-Process -Force
 $previous = Set-Theme ([int](-not $Dark))

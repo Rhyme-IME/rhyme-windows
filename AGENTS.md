@@ -20,6 +20,7 @@ Windows 输入法，中文名“韵”，英文名 Rhyme。方案和进度见 `d
 ```
 scripts/remote-build.sh
 scripts/remote-desktop.sh 'tests\coexist.ps1' -Ours '.\dist\rhyme-windows-0.1.0.exe' -Stock '..\weasel-0.18.0-installer.exe'
+scripts/remote-desktop.sh 'tests\install-location.ps1' -Ours '.\dist\rhyme-windows-0.1.0.exe'
 scripts/remote-desktop.sh 'tests\shared-data.ps1'
 scripts/remote-desktop.sh 'tests\typing.ps1'
 scripts/remote-desktop.sh 'tests\appearance.ps1' -Name ours
@@ -41,6 +42,8 @@ scripts/remote-desktop.sh 'tests\plugins.ps1'
 - `WEASEL_CODE_NAME` 保持 `Weasel`：万象的脚本用它判断前端。
 - 不给 `UIStyle` 加字段，也不改进程间的消息格式：已打开的程序仍在用旧 DLL，格式对不上时会在用户的程序里弹出错误。
 - 工程文件的输出名称不改，由安装程序改名。
+- 安装位置由用户选择，程序和测试从 32 位注册表视图的 `WeaselRoot` 读取，不写死 `C:\Program Files`。升级时沿用原位置，更换位置时删除原位置的程序。
+- 安装程序只按文件表删除文件，不使用 `RMDir /r` 和通配符：安装位置由用户选择，其中可能有用户自己的文件。要安装的文件都由 `build.ps1` 放进 `build/package`，文件表从中生成，不手工维护。
 - 不使用小狼毫自带的 `output/install.nsi`，它会删除原版的注册表和启动项。
 - 候选窗由各个程序里的 DLL 绘制，改了绘制代码后，要重新启动测试用的程序。
 - 仿微软拼音的候选窗在 `WeaselUI/NativeLayout.*` 和 `NativePanel.cpp`，尺寸从截图量得。启用条件见 `IsNativeLayout`，不满足时使用原版的布局和绘制。

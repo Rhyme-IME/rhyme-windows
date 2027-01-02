@@ -7,7 +7,8 @@ Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
 Add-Type 'using System; using System.Runtime.InteropServices; public static class Settings { [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindow(string c, string n); [DllImport("user32.dll")] public static extern IntPtr SendMessage(IntPtr w, uint m, IntPtr a, IntPtr b); }'
 # ID_WEASELTRAY_SETTINGS
 $settingsCommand = [int](Select-String -Path "$PSScriptRoot\..\vendor\weasel\include\resource.h" -Pattern 'ID_WEASELTRAY_SETTINGS\s+(\d+)').Matches[0].Groups[1].Value
-$program = 'C:\Program Files\rime-windows\RimeWindowsSettings.exe'
+$install = (Get-ItemProperty 'HKLM:\SOFTWARE\WOW6432Node\rime-windows').WeaselRoot
+$program = "$install\RimeWindowsSettings.exe"
 $user = "$env:LOCALAPPDATA\rime-windows\user"
 $log = "$env:LOCALAPPDATA\rime-windows\logs\settings.log"
 $backup = "$env:TEMP\rime-settings-backup"
@@ -115,6 +116,6 @@ try {
   Get-Process RimeWindowsSettings -ErrorAction SilentlyContinue | Stop-Process -Force
   Remove-Item "$user\*.custom.yaml"
   Copy-Item "$backup\*.yaml" $user -Force
-  Start-Process -Wait 'C:\Program Files\rime-windows\RimeWindowsDeployer.exe' '/deploy'
+  Start-Process -Wait "$install\RimeWindowsDeployer.exe" '/deploy'
 }
 exit $script:failures

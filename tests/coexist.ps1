@@ -60,10 +60,10 @@ function Check-Removed($name, $label) {
   $left = $s.Keys | Where-Object { $_ -notin $kept -and $s[$_] -and $s[$_] -notin '(无)', 'False' }
   Check "$label 卸载干净" (-not $left) (($left | ForEach-Object { "$_=$($s[$_])" }) -join ' | ')
 }
-$oursRemove = "$env:ProgramFiles\rime-windows\uninstall.exe"
+function Get-OursRoot { (Get-ItemProperty 'HKLM:\SOFTWARE\WOW6432Node\rime-windows').WeaselRoot }
 function Get-StockRoot { (Get-ItemProperty 'HKLM:\SOFTWARE\WOW6432Node\Rime\Weasel').WeaselRoot }
 # 卸载程序默认会复制自己再运行，原进程立即结束；_?= 让它留在原位，才能等到完成。
-function Remove-Ours { Run $oursRemove "/S _?=$(Split-Path $oursRemove)"; Start-Sleep 2; Remove-Item -Recurse -Force (Split-Path $oursRemove) -ErrorAction SilentlyContinue }
+function Remove-Ours { $root = Get-OursRoot; Run "$root\uninstall.exe" "/S _?=$root"; Start-Sleep 2; Remove-Item -Recurse -Force $root -ErrorAction SilentlyContinue }
 function Remove-Stock { $root = Get-StockRoot; Run "$root\uninstall.exe" "/S _?=$root"; Start-Sleep 2 }
 
 Write-Host '== 先装原版，再装我们的'

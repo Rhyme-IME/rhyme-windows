@@ -1,7 +1,7 @@
 ﻿# 验证万象可以放在用户目录的版本文件夹中，文件夹不存在时退回安装目录。需要已安装，在登录的桌面中运行。
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
-$install = "$env:ProgramFiles\rime-windows"
+$install = (Get-ItemProperty 'HKLM:\SOFTWARE\WOW6432Node\rime-windows').WeaselRoot
 $user = "$env:LOCALAPPDATA\rime-windows\user"
 $copy = "$env:LOCALAPPDATA\rime-windows\wanxiang\test"
 $key = 'HKCU:\Software\rime-windows'
