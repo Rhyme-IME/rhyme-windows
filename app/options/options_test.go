@@ -4,6 +4,8 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -17,6 +19,10 @@ const wanxiangSchema = `switches:
 translator:
   enable_user_dict: true
   enable_completion: true
+user_predict:
+  custom_classifiers:
+    - 个只名
+    - 张把件
 speller:
   initials: zyx/
   algebra:
@@ -171,6 +177,62 @@ func Test插件(t *testing.T) {
 	}
 	if value, ok := current.Values()[prefix+"enabled"]; ok {
 		t.Errorf("不应能修改，得到 %q", value)
+	}
+}
+
+func Test同步项页面列出全部选项(t *testing.T) {
+	data, err := os.ReadFile("../frontend/src/lib/sync-items.ts")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, match := range regexp.MustCompile(`"([a-z_/]+)"`).FindAllStringSubmatch(string(data), -1) {
+		got = append(got, match[1])
+	}
+	slices.Sort(got)
+	if want := settings.Keys(); !slices.Equal(got, want) {
+		t.Errorf("得到 %v\n应为 %v", got, want)
+	}
+}
+
+func Test数字后量词优先(t *testing.T) {
+	disable := func(paths Paths) map[string][]byte {
+		t.Helper()
+		current, err := Load(paths)
+		if err != nil {
+			t.Fatal(err)
+		}
+		files, err := current.DisableClassifiers()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := Replace(paths.User, files); err != nil {
+			t.Fatal(err)
+		}
+		return files
+	}
+	paths := prepare(t, map[string]string{"wanxiang.custom.yaml": "# 手写\npatch:\n  translator/enable_completion: false\n"})
+	if values := change(t, paths, nil); values[ClassifierKey] != "true" {
+		t.Errorf("万象默认是打开的，得到 %q", values[ClassifierKey])
+	}
+	if len(disable(paths)) != 1 || change(t, paths, nil)[ClassifierKey] != "false" {
+		t.Error("没有设置过时应关闭")
+	}
+	if values := change(t, paths, settings.Values{ClassifierKey: "true"}); values[ClassifierKey] != "true" {
+		t.Error("应能打开")
+	}
+	if len(disable(paths)) != 0 || !strings.Contains(text(t, paths, "wanxiang.custom.yaml"), "个只名位口") {
+		t.Error("用户打开后，再次安装不应关闭")
+	}
+	if got := text(t, paths, "wanxiang.custom.yaml"); !strings.Contains(got, "# 手写\n") || !strings.Contains(got, "enable_completion: false") {
+		t.Error(got)
+	}
+	// 手写的列表不修改。
+	for _, custom := range []string{"patch:\n  user_predict/custom_classifiers:\n    - 个只\n", "patch:\n  user_predict/custom_classifiers/+:\n    - 枚\n"} {
+		paths := prepare(t, map[string]string{"wanxiang.custom.yaml": custom})
+		if value, ok := change(t, paths, nil)[ClassifierKey]; ok || len(disable(paths)) != 0 {
+			t.Errorf("不应修改，得到 %q：\n%s", value, custom)
+		}
 	}
 }
 

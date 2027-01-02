@@ -149,6 +149,7 @@ func init() {
 	local = map[string]option{
 		"scheme":              {readScheme, writeScheme, oneOf(Schemes...)},
 		"personal_dictionary": {readPersonal, writePersonal, isFlag},
+		ClassifierKey:         {readClassifiers, writeClassifiers, isFlag},
 		"switch_key":          {readSwitchKey, writeSwitchKey, oneOf("both", "left", "right", "none")},
 		"remembers_mode": {
 			read: func(o *Options) (string, bool) {
@@ -275,6 +276,30 @@ func writePersonal(o *Options, value string) error {
 		}
 	}
 	return nil
+}
+
+// ClassifierKey 是“数字后量词优先”的名称，与同步用的相同。由万象的上下文功能实现，关闭上下文时不起作用。
+const ClassifierKey = "number_classifiers"
+
+// 没有写明时，万象是打开的，但不参与同步，所以读写与 settings 包的不同。默认关闭由 DisableClassifiers 完成。
+func readClassifiers(o *Options) (string, bool) {
+	if !o.wanxiang.IsCustom(settings.ClassifierPath) {
+		return "true", true
+	}
+	value, ok := o.wanxiang.Get(settings.ClassifierPath)
+	return strconv.FormatBool(value != ""), ok
+}
+
+func writeClassifiers(o *Options, value string) error {
+	return o.wanxiang.SetClassifiers(value == "true")
+}
+
+// DisableClassifiers 在用户没有设置过时关闭“数字后量词优先”，返回需要写入的文件。
+func (o *Options) DisableClassifiers() (map[string][]byte, error) {
+	if o.wanxiang.IsCustom(settings.ClassifierPath) {
+		return nil, nil
+	}
+	return o.Apply(settings.Values{ClassifierKey: "false"})
 }
 
 var shiftPaths = map[string]string{"left": "ascii_composer/switch_key/Shift_L", "right": "ascii_composer/switch_key/Shift_R"}

@@ -84,7 +84,7 @@ try {
   $null = Type-Once 'asdasd' 'settings-vertical-dark'
   $null = Wait-Deployed { Select-Item '绘制方式' '小狼毫'; Select-Item '排列' '横排' }
   $null = Type-Once 'asdasd' 'settings-classic'
-  $null = Wait-Deployed { (Find-Control '恢复' 'Button').GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke() }
+  $null = Wait-Deployed { (Find-Control '恢复默认' 'Button').GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke() }
   $null = Type-Once 'asdasd' 'settings-reset'
 
   $null = Wait-Deployed { 

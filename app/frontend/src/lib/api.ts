@@ -23,6 +23,8 @@ export type Sync = Omit<Connection, "password"> & {
   autoSync: boolean
   syncsSettings: boolean
   syncsClipboard: boolean
+  /** 本机不同步的选项。 */
+  excludedSettings: string[]
   clipboardProblem: string
   /** 在其他设备上显示的名称，没有设置时为空。 */
   name: string
@@ -68,6 +70,7 @@ export type Api = {
   Disconnect(): Promise<State>
   Rename(name: string): Promise<State>
   SetPreference(name: Preference, isOn: boolean): Promise<State>
+  SetSyncItems(keys: string[], isOn: boolean): Promise<State>
   Run(task: Task): Promise<State>
   SyncChanged(): Promise<State>
   OpenUserDirectory(): Promise<void>
@@ -80,11 +83,17 @@ export type Api = {
 declare global {
   interface Window {
     go?: { main: { App: Api } }
-    runtime?: { EventsOn(name: string, callback: (data: never) => void): () => void }
+    runtime?: {
+      EventsOn(name: string, callback: (data: never) => void): () => void
+      BrowserOpenURL(url: string): void
+      WindowMinimise(): void
+      WindowToggleMaximise(): void
+      WindowIsMaximised(): Promise<boolean>
+      Quit(): void
+    }
+    wails?: { flags: { enableResize: boolean; resizeEdge?: string } }
   }
 }
-
-export const isNative = window.go !== undefined
 
 /** 在浏览器中打开时使用演示数据，只用于开发。 */
 export const api: Api = window.go?.main.App ?? (await import("./demo")).demo
@@ -97,6 +106,12 @@ function demoListen(name: string, callback: (data: unknown) => void) {
   const listener = (event: Event) => callback((event as CustomEvent).detail)
   window.addEventListener(`demo:${name}`, listener)
   return () => window.removeEventListener(`demo:${name}`, listener)
+}
+
+/** 在系统的浏览器中打开链接。设置窗口只显示自己的页面，不能直接跳转。 */
+export function openLink(url: string) {
+  if (window.runtime) window.runtime.BrowserOpenURL(url)
+  else window.open(url, "_blank", "noreferrer")
 }
 
 /** 后台返回的错误是文字。 */

@@ -3,6 +3,7 @@ package main
 
 import (
 	"embed"
+	"errors"
 	"io"
 	"io/fs"
 	"log"
@@ -60,7 +61,7 @@ func run() error {
 	case len(os.Args) == 2 && os.Args[1] == backgroundCommand:
 		return engine.runBackground()
 	case len(os.Args) == 2 && os.Args[1] == prepareCommand:
-		return engine.prepareShared()
+		return errors.Join(engine.prepareShared(), prepareOptions())
 	case len(os.Args) == 3 && os.Args[1] == runCommand:
 		os.Exit(engine.runHeadless(os.Args[2], os.Stdin, os.Stdout))
 	}
@@ -74,6 +75,8 @@ func run() error {
 	return wails.Run(&options.App{
 		Title: title,
 		Width: 760, Height: 560, MinWidth: 680, MinHeight: 440,
+		// 标题栏由界面绘制，见 frontend/src/components/titlebar.tsx。窗口的阴影和圆角仍由系统绘制。
+		Frameless:          true,
 		AssetServer:        &assetserver.Options{Assets: dist},
 		BackgroundColour:   options.NewRGBA(0, 0, 0, 0),
 		OnStartup:          app.start,

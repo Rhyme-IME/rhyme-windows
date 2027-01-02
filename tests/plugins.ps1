@@ -16,7 +16,7 @@ function Find-Control($name, $type) {
     $process = Get-Process RimeWindowsSettings -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1
     if ($process) {
       $window = [Windows.Automation.AutomationElement]::FromHandle($process.MainWindowHandle)
-      $found = $window.FindAll('Descendants', $all) | Where-Object { $_.Current.Name -eq $name -and $_.Current.ControlType.ProgrammaticName -like "*$type" } | Select-Object -First 1
+      $found = $window.FindAll('Descendants', $all) | Where-Object { $_.Current.Name -like $name -and $_.Current.ControlType.ProgrammaticName -like "*$type" } | Select-Object -First 1
       if ($found) { return $found }
     }
     Start-Sleep -Milliseconds 300
@@ -36,6 +36,8 @@ function Wait-Deployed([scriptblock]$action) {
   throw '没有等到部署'
 }
 function Switch-Toggle($name) { (Find-Control $name 'Button').GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern).Toggle() }
+# 开关在插件的二级页面中。列表里的按钮名称还包含版本和状态。
+function Open-Plugin { Open-Page 'plugins'; (Find-Control '智能英文*' 'Button').GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke(); Start-Sleep -Milliseconds 800 }
 function Type-Once($letters, $name, $background = 'White') {
   $script:typed = $null
   With-Target 64 $tips.ours {
@@ -56,15 +58,15 @@ Remove-Item -Recurse -Force $backup -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Force $backup | Out-Null
 Copy-Item "$user\*.yaml" $backup
 try {
-  Open-Page 'plugins'; Start-Sleep 4
-  $result = Wait-Deployed { Switch-Toggle '智能英文' }
+  Open-Page 'plugins'; Start-Sleep 4; Open-Plugin
+  $result = Wait-Deployed { Switch-Toggle '启用插件' }
   Check '打开插件后部署成功' ($result -match '部署完成') $result
   foreach ($case in @('windows', 'Windows'), @('github', 'GitHub'), @('women', '我们'), @('shi', '是')) {
     $text = Type-Once $case[0] "plugin-$($case[0])"
     Check "$($case[0]) 是 $($case[1])" ($text -ceq $case[1]) "[$text]"
   }
-  Open-Page 'plugins'
-  $result = Wait-Deployed { Switch-Toggle '智能英文' }
+  Open-Plugin
+  $result = Wait-Deployed { Switch-Toggle '启用插件' }
   Check '关闭插件后部署成功' ($result -match '部署完成') $result
   $custom = Get-Content "$user\wanxiang.custom.yaml" -Raw -Encoding UTF8
   Check '关闭后写入停用' ($custom -match 'smart_english/enabled: false') $custom

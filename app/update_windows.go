@@ -16,6 +16,7 @@ import (
 
 	"github.com/Rhyme-IME/rhyme-webdav/mirror"
 	"github.com/Rhyme-IME/rhyme-webdav/typing"
+	"github.com/Rhyme-IME/rhyme-windows/app/options"
 	"github.com/Rhyme-IME/rhyme-windows/app/update"
 	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/registry"
@@ -250,6 +251,24 @@ func (e engine) prepareShared() error {
 	}
 	_, err := library.Overlay(preferred)
 	return err
+}
+
+// prepareOptions 在安装程序部署之前运行，关闭万象默认打开、而界面上默认关闭的选项。用户设置过的不修改。
+func prepareOptions() error {
+	// 万象的目录可能刚切换过，所以重新读取。
+	current, err := findEngine()
+	if err != nil {
+		return err
+	}
+	loaded, err := options.Load(current.paths)
+	if err != nil {
+		return err
+	}
+	files, err := loaded.DisableClassifiers()
+	if err != nil {
+		return err
+	}
+	return options.Replace(current.paths.User, files)
 }
 
 // updateModel 下载并启用语法模型。

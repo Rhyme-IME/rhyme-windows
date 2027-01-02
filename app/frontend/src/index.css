@@ -8,8 +8,11 @@
 @theme inline {
     --font-heading: var(--font-sans);
     --font-sans: 'Segoe UI Variable Text', 'Segoe UI', 'Microsoft YaHei UI', 'Microsoft YaHei', 'PingFang SC', system-ui, sans-serif;
-    --color-window: var(--window);
-    --color-layer: var(--layer);
+    --color-sidebar: var(--sidebar);
+    --color-subtle: var(--subtle);
+    --color-action: var(--action);
+    --color-switch: var(--switch);
+    --color-toast: var(--toast);
     --color-success: var(--success);
     --color-ring: var(--ring);
     --color-input: var(--input);
@@ -29,6 +32,7 @@
     --color-card: var(--card);
     --color-foreground: var(--foreground);
     --color-background: var(--background);
+    --radius-card: 13px;
     --radius-sm: calc(var(--radius) * 0.6);
     --radius-md: calc(var(--radius) * 0.8);
     --radius-lg: var(--radius);
@@ -38,56 +42,72 @@
     --radius-4xl: calc(var(--radius) * 2.6);
 }
 
-/* 取值参照 Windows 11 的“设置”。强调色由后台读取系统设置后写入 --accent-light 和 --accent-dark。 */
+/* “轻盈紫韵”的配色，不跟随系统强调色。 */
 :root {
-    --window: #f3f3f3;
-    --layer: rgb(255 255 255 / 50%);
+    --sidebar: #f5f5fc;
+    --subtle: #f8f8fc;
     --background: #ffffff;
-    --foreground: #1a1a1a;
-    --card: rgb(255 255 255 / 70%);
-    --card-foreground: #1a1a1a;
-    --popover: #fbfbfb;
-    --popover-foreground: #1a1a1a;
-    --primary: var(--accent-light, #0067c0);
+    --foreground: #27273b;
+    --card: #ffffff;
+    --card-foreground: #27273b;
+    --popover: #ffffff;
+    --popover-foreground: #27273b;
+    --primary: #6654c8;
     --primary-foreground: #ffffff;
-    --secondary: rgb(255 255 255 / 70%);
-    --secondary-foreground: #1a1a1a;
-    --muted: rgb(0 0 0 / 4%);
-    --muted-foreground: #5f5f5f;
-    --accent: rgb(0 0 0 / 5%);
-    --accent-foreground: #1a1a1a;
-    --destructive: #c42b1c;
-    --success: #0f7b0f;
-    --border: rgb(0 0 0 / 8%);
-    --input: rgb(0 0 0 / 18%);
+    /* 主要按钮的底色，深浅色相同，文字为白色。 */
+    --action: #705cd2;
+    --switch: #cbccd6;
+    --toast: #353148;
+    --secondary: #f8f8fc;
+    --secondary-foreground: #27273b;
+    --muted: #f8f8fc;
+    --muted-foreground: #747487;
+    --accent: #eeebff;
+    --accent-foreground: #27273b;
+    --destructive: #bb3d50;
+    --success: #288267;
+    --border: #e7e7f0;
+    --input: #e7e7f0;
     --ring: var(--primary);
     --radius: 0.5rem;
 }
 
 @media (prefers-color-scheme: dark) {
     :root {
-        --window: #202020;
-        --layer: rgb(58 58 58 / 30%);
-        --background: #272727;
-        --foreground: #ffffff;
-        --card: rgb(255 255 255 / 5%);
-        --card-foreground: #ffffff;
-        --popover: #2c2c2c;
-        --popover-foreground: #ffffff;
-        --primary: var(--accent-dark, #4cc2ff);
-        --primary-foreground: #000000;
-        --secondary: rgb(255 255 255 / 6%);
-        --secondary-foreground: #ffffff;
-        --muted: rgb(255 255 255 / 6%);
-        --muted-foreground: #c5c5c5;
-        --accent: rgb(255 255 255 / 7%);
-        --accent-foreground: #ffffff;
-        --destructive: #ff99a4;
-        --success: #6ccb5f;
-        --border: rgb(255 255 255 / 9%);
-        --input: rgb(255 255 255 / 20%);
-        --ring: var(--primary);
+        --sidebar: #282733;
+        --subtle: #30303e;
+        --background: #20202a;
+        --foreground: #f4f2ff;
+        --card: #292934;
+        --card-foreground: #f4f2ff;
+        --popover: #292934;
+        --popover-foreground: #f4f2ff;
+        --primary: #b8a8ff;
+        --primary-foreground: #20202a;
+        --switch: #535363;
+        --toast: #47425f;
+        --secondary: #30303e;
+        --secondary-foreground: #f4f2ff;
+        --muted: #30303e;
+        --muted-foreground: #aaa9be;
+        --accent: #3e365f;
+        --accent-foreground: #f4f2ff;
+        --destructive: #ff9097;
+        --success: #7fdbc0;
+        --border: #3e3d4d;
+        --input: #3e3d4d;
     }
+}
+
+/* 候选窗预览的点阵底纹。 */
+@utility bg-dots {
+  background-image: radial-gradient(rgb(148 138 186 / 20%) 1px, transparent 1px), linear-gradient(125deg, var(--accent), var(--subtle));
+  background-size: 14px 14px, auto;
+}
+
+@utility bg-about {
+  background-color: var(--accent);
+  background-image: radial-gradient(circle at 50% 15%, var(--subtle), transparent 65%);
 }
 
 @layer base {
@@ -98,10 +118,6 @@
     @apply font-sans;
   }
   body {
-    @apply bg-window text-[14px] leading-[20px] text-foreground select-none;
-  }
-  /* 在程序中打开时，底色由系统的云母材质提供。 */
-  html[data-native] body {
-    @apply bg-transparent;
+    @apply bg-background text-[14px] leading-[21px] text-foreground select-none;
   }
 }

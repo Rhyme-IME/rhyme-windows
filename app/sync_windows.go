@@ -133,7 +133,7 @@ func (e engine) mirror(config preferences) (*mirror.Mirror, rime.Installation, e
 	}
 	return &mirror.Mirror{
 		Client: client, Remote: path, Directory: installation.SyncDir, Device: installation.ID,
-		StatePath: e.file("sync-state.json"),
+		StatePath: e.file("sync-state.json"), ExcludedSettings: config.ExcludedSettings,
 	}, installation, nil
 }
 
@@ -332,7 +332,7 @@ func (e engine) syncedOptions(config preferences, values settings.Values) []stri
 		return result
 	}
 	for key, item := range e.sharedState() {
-		if value, ok := values[key]; ok && item.Time > 0 && item.Value == value {
+		if value, ok := values[key]; ok && item.Time > 0 && item.Value == value && !slices.Contains(config.ExcludedSettings, key) {
 			result = append(result, key)
 		}
 	}
@@ -516,8 +516,8 @@ func (e engine) rename(name string) error {
 	return mirror.WriteFile(e.file("device-name.txt"), []byte(name), 0o600)
 }
 
-// syncChangedSettings 只同步万象设置，没有改动时不联网。离开选项页面时调用。
-func (e engine) syncChangedSettings(ctx context.Context, report func(string)) error {
+// syncChangedSettings 只同步万象设置，没有改动时不联网，force 为真时总是同步。离开选项页面时调用。
+func (e engine) syncChangedSettings(ctx context.Context, force bool, report func(string)) error {
 	config, err := e.loadPreferences()
 	if err != nil || !config.isConfigured() || !config.SyncsSettings {
 		return err
@@ -528,8 +528,11 @@ func (e engine) syncChangedSettings(ctx context.Context, report func(string)) er
 	}
 	values := local.Values()
 	saved := e.sharedState()
-	isSame := len(saved) > 0
+	isSame := !force && len(saved) > 0
 	for key, value := range values {
+		if slices.Contains(config.ExcludedSettings, key) {
+			continue
+		}
 		item, ok := saved[key]
 		isSame = isSame && ok && item.Value == value
 	}

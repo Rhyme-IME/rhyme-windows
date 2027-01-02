@@ -93,6 +93,7 @@ func (e engine) runBackground() error {
 		}
 		wanted := config
 		wanted.AutoSync, wanted.AutoUpdate, wanted.SyncsSettings = false, false, false
+		wanted.ExcludedSettings = nil
 		if !reflect.DeepEqual(wanted, clipboardConfig) {
 			clipboardConfig = wanted
 			stopClipboard()

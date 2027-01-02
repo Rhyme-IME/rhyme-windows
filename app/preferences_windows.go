@@ -26,6 +26,8 @@ type preferences struct {
 	SyncsSettings  bool   `json:"syncsSettings"`
 	SyncsClipboard bool   `json:"syncsClipboard"`
 	AutoUpdate     bool   `json:"autoUpdate"`
+	// ExcludedSettings 是本机不同步的选项。不包含的才会同步，所以以后新增的选项也默认同步。
+	ExcludedSettings []string `json:"excludedSettings,omitempty"`
 }
 
 func (p preferences) isConfigured() bool { return p.Server != "" }

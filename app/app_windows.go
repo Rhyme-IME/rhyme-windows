@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/Rhyme-IME/rhyme-webdav/logs"
@@ -39,6 +40,10 @@ type App struct {
 	// mutex 保证读写选项和部署不同时进行。
 	mutex sync.Mutex
 	timer *time.Timer
+	// preferencesMutex 保证连续修改同步和更新的设置时，后一次不覆盖前一次。
+	preferencesMutex sync.Mutex
+	// needsSettingsSync 表示重新打开了某个同步项，需要取得其他设备的修改。
+	needsSettingsSync atomic.Bool
 	// isPending 表示已写入、还没有部署。其间一直持有 release 对应的锁，后台不会同时合并或部署。
 	isPending bool
 	release   func()
@@ -78,6 +83,7 @@ type SyncState struct {
 	AutoSync         bool     `json:"autoSync"`
 	SyncsSettings    bool     `json:"syncsSettings"`
 	SyncsClipboard   bool     `json:"syncsClipboard"`
+	ExcludedSettings []string `json:"excludedSettings"`
 	ClipboardProblem string   `json:"clipboardProblem"`
 	Name             string   `json:"name"`
 	Device           string   `json:"device"`
@@ -141,7 +147,7 @@ func (a *App) state() State {
 	}
 	state.Sync = SyncState{
 		Server: config.Server, Username: config.Username, Directory: config.Directory,
-		AutoSync: config.AutoSync, SyncsSettings: config.SyncsSettings, SyncsClipboard: config.SyncsClipboard,
+		AutoSync: config.AutoSync, SyncsSettings: config.SyncsSettings, SyncsClipboard: config.SyncsClipboard, ExcludedSettings: append([]string{}, config.ExcludedSettings...),
 		ClipboardProblem: a.engine.clipboardProblem(), Name: a.engine.deviceName(), Last: a.engine.lastSync(),
 	}
 	if installation, err := rime.ReadInstallation(a.engine.paths.User); err == nil {
@@ -247,6 +253,8 @@ func (a *App) Rename(name string) (State, error) {
 // SetPreference 修改同步和更新的开关，由后台程序读取。
 func (a *App) SetPreference(name string, isOn bool) (State, error) {
 	return a.withEngine(func(e engine) error {
+		a.preferencesMutex.Lock()
+		defer a.preferencesMutex.Unlock()
 		config, err := e.loadPreferences()
 		if err != nil {
 			return err
@@ -268,6 +276,35 @@ func (a *App) SetPreference(name string, isOn bool) (State, error) {
 		}
 		slog.Info("已修改同步或更新选项", "项目", name, "打开", isOn)
 		return e.savePreferences(config)
+	})
+}
+
+// SetSyncItems 选择本机是否同步几项万象设置，10 组模糊音一起修改。离开页面时由 SyncChanged 同步。
+func (a *App) SetSyncItems(keys []string, isOn bool) (State, error) {
+	return a.withEngine(func(e engine) error {
+		for _, key := range keys {
+			if !slices.Contains(settings.Keys(), key) {
+				return fmt.Errorf("没有同步项 %s", key)
+			}
+		}
+		a.preferencesMutex.Lock()
+		defer a.preferencesMutex.Unlock()
+		config, err := e.loadPreferences()
+		if err != nil {
+			return err
+		}
+		config.ExcludedSettings = slices.DeleteFunc(config.ExcludedSettings, func(name string) bool { return slices.Contains(keys, name) })
+		if !isOn {
+			config.ExcludedSettings = append(config.ExcludedSettings, keys...)
+			slices.Sort(config.ExcludedSettings)
+		}
+		if err := e.savePreferences(config); err != nil {
+			return err
+		}
+		if isOn {
+			a.needsSettingsSync.Store(true)
+		}
+		return nil
 	})
 }
 
@@ -319,12 +356,16 @@ func (a *App) SyncChanged() (State, error) {
 	}
 	defer release()
 	hasStarted := false
-	err = current.syncChangedSettings(a.taskContext, func(step string) {
+	force := a.needsSettingsSync.Swap(false)
+	err = current.syncChangedSettings(a.taskContext, force, func(step string) {
 		hasStarted = true
 		a.emit(Status{Step: step})
 	})
 	if hasStarted {
 		a.emit(Status{})
+	}
+	if err != nil && force {
+		a.needsSettingsSync.Store(true)
 	}
 	if errors.Is(err, errTyping) {
 		err = nil

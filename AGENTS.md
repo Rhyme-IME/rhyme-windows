@@ -35,7 +35,7 @@ scripts/remote-desktop.sh 'tests\compatibility.ps1'
 scripts/remote-desktop.sh 'tests\latency.ps1'
 ```
 
-改设置程序时，先在 `app` 中运行 `go test ./options ./update && GOOS=windows go vet ./...`，在 `app/frontend` 中运行 `npm run lint && npm run build`。`npm run dev` 可在浏览器中用演示数据查看界面，地址加 `?locked`、`?broken`、`?fail`、`?connected` 或 `?updates` 查看各种状态。
+改设置程序时，先在 `app` 中运行 `go test ./options ./update && GOOS=windows go vet ./...`，在 `app/frontend` 中运行 `npm run lint && npm run build`。`npm run dev` 可在浏览器中用演示数据查看界面，地址加 `?locked`、`?broken`、`?fail`、`?connected`、`?updates` 或 `?empty` 查看各种状态。
 
 改了外观时，再用 `-Name microsoft` 和 `-Dark` 各截一次，与微软拼音对照。截图在开发机的 `captures` 中。
 
@@ -64,12 +64,13 @@ scripts/remote-desktop.sh 'tests\latency.ps1'
 - PowerShell 脚本必须带 BOM，否则 Windows PowerShell 会把中文读成乱码。
 - ssh 的会话没有桌面，涉及窗口、输入和截图的操作用 `remote-desktop.sh`。发送按键前要确认前台是测试窗口。
 - 设置界面的页面、选项名称和说明与 rhyme-mac 的 `Sources/SettingsWindow.swift` 一致，修改时两边都要检查。
+- 设置窗口是无边框的（`Frameless`），标题栏在 `app/frontend/src/components/titlebar.tsx`。页面顶部可拖动的区域用 `dragRegion`，里面的按钮要加 `noDrag`，否则按住时会拖动窗口。改动后运行 `tests/settings.ps1`，浏览器中无法测试拖动和缩放。
 - 设置程序不另存一份选项，直接读写用户目录的配置文件，规则在 rhyme-webdav 的 `settings` 包。无法识别的写法不修改，界面上显示为禁用。
 - 插件的选项在 `options/plugins.go`，名称为 `plugin/<插件>/<选项>`，写入 `wanxiang.custom.yaml`，不参与同步。关闭时只写 `enabled: false`，保留过滤器的注册。万象改从用户目录读取后，要把插件文件一起放过去。
 - 设置界面和后台程序是两个进程，用 `acquire` 的命名锁协调：`task` 保证只有一项同步或更新，修改配置、合并和部署时还要持有 `engine`。部署程序同时只能运行一个，合并时遇到另一个会弹出提示框。
 - 监听剪贴板时不能在收到通知后立即打开它：很多程序分两三次写完一次复制，其间被打开就会复制失败，用户随后的粘贴也会失败。`clipboardWatcher` 等它停止变化 400 毫秒再读，被占用时用定时器重试，不阻塞线程。RustDesk 也会同步剪贴板，另一台设备可能把旧内容再上传一次，所以 10 秒内本机复制过的内容不写回。改动后运行 `clipboard_windows_test.go`：在 Mac 上用 `GOOS=windows go test -c` 编译，通过 ssh 运行。ssh 会话的剪贴板是独立的。
 - `tests/sync.ps1` 会改变开发机桌面的剪贴板，开着 RustDesk 时会传到用户的电脑上，运行前先告知用户。
-- 同步的规则在 rhyme-webdav 的 `mirror` 和 `settings` 包，不在这里另写。万象设置首次同步以哪台设备为准，在服务端的网页中选择，由 `mirror` 读取。
+- 同步的规则在 rhyme-webdav 的 `mirror` 和 `settings` 包，不在这里另写。万象设置首次同步以哪台设备为准，在服务端的网页中选择，由 `mirror` 读取。“同步项”页面的列表在 `app/frontend/src/lib/sync-items.ts`，rhyme-webdav 新增设置时要一起加入，由 `options_test.go` 检查。
 - 输入法只在启动时读取万象的目录，语法模型在它退出后才能替换，所以切换版本和更换模型都要经过 `restarted`。
 - 更新后的万象在用户目录中，候选窗样式和插件要按 `data/overlay.txt` 复制过去。清单由 `build.ps1` 生成，安装程序部署前用 `--prepare` 再同步一次。
 - 新版本的万象必须先由 `--trial` 子进程试运行：librime 每个进程只能有一个实例。界面新增依赖的万象配置时，加入 `requiredSettings`。

@@ -1,7 +1,7 @@
 import type { Api, State, Status, Task } from "./api"
 
 /** 演示数据。地址带 ?locked 时，模拟由手写配置决定的选项；带 ?fail 时，模拟部署失败；
- * 带 ?connected 时，模拟已连接服务器；带 ?updates 时，模拟有新版本。 */
+ * 带 ?connected 时，模拟已连接服务器；带 ?updates 时，模拟有新版本；带 ?empty 时，没有插件和日志。 */
 const query = new URLSearchParams(location.search)
 
 const state: State = {
@@ -11,7 +11,7 @@ const state: State = {
     correction: "false", completion: "true", slash_commit: "false", mixedcode: "true", mixedcode_completion: "true",
     english: "true", english_chinese: "false", english_spacing: "smart", page_size: "6", script: "s2s",
     emoji: "false", tone_display: "false", charset_filter: "false", user_predict: "reorder", max_context_length: "8",
-    contextual_suggestions: "false", fallback_reorder: "false",
+    contextual_suggestions: "false", fallback_reorder: "false", number_classifiers: "false",
     "plugin/smart_english/enabled": "true", "plugin/smart_english/min_length": "5", "plugin/smart_english/protect_pinyin": "true",
     "plugin/smart_english/always_chinese": "", "plugin/smart_english/always_english": "api=API",
     ...Object.fromEntries(["z_zh", "c_ch", "s_sh", "nl", "hf", "rl", "ry", "kg", "en_eng", "in_ing"].map((name) => [`fuzzy/${name}`, "false"])),
@@ -30,7 +30,7 @@ const state: State = {
   }],
   sync: {
     server: query.has("connected") ? "http://192.168.1.2:5005" : "", username: query.has("connected") ? "rime" : "", directory: "Rime/sync",
-    autoSync: true, syncsSettings: query.has("connected"), syncsClipboard: false, clipboardProblem: "", name: "", device: "a4792c32-96c5-4552-9990-093297df8d1a",
+    autoSync: true, syncsSettings: query.has("connected"), syncsClipboard: false, excludedSettings: [], clipboardProblem: "", name: "", device: "a4792c32-96c5-4552-9990-093297df8d1a",
     last: query.has("connected") ? { time: new Date().toISOString(), text: query.has("fail") ? "下载词库：无法连接服务器" : "下载 3 个词库，上传 2 个词库", isFailure: query.has("fail") } : null,
   },
   synced: query.has("connected") ? ["emoji", "page_size", "correction", "fuzzy/z_zh"] : [],
@@ -40,12 +40,14 @@ const state: State = {
     : { time: "0001-01-01T00:00:00Z", app: null, wanxiang: null, model: null },
   accent: ["#0067c0", "#4cc2ff"], page: query.get("page") ?? "",
 }
+if (query.has("empty")) state.plugins = []
 if (query.has("locked")) for (const key of ["scheme", "renderer", "theme", "font_size"]) delete state.values[key]
 
-let logs = [
+let logs = query.has("empty") ? [] : [
   { time: new Date().toISOString(), source: "settings", problem: false, text: "部署完成（毫秒 3120）" },
   { time: new Date(Date.now() - 5000).toISOString(), source: "settings", problem: true, text: "部署失败：没有在规定时间内完成部署" },
   { time: new Date(Date.now() - 9000).toISOString(), source: "settings", problem: false, text: "已修改选项（项目 [emoji]）" },
+  { time: new Date(Date.now() - 60000).toISOString(), source: "background", problem: false, text: "已检查更新（程序 已是最新，万象 已是最新）" },
 ]
 
 const emit = (status: Status) => window.dispatchEvent(new CustomEvent("demo:status", { detail: status }))
@@ -97,6 +99,11 @@ export const demo: Api = {
   SetPreference: async (name, isOn) => {
     if (name === "autoUpdate") state.autoUpdate = isOn
     else state.sync[name] = isOn
+    return structuredClone(state)
+  },
+  SetSyncItems: async (keys, isOn) => {
+    const others = state.sync.excludedSettings.filter((name) => !keys.includes(name))
+    state.sync.excludedSettings = isOn ? others : [...others, ...keys]
     return structuredClone(state)
   },
   Run: runTask,
