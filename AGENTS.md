@@ -22,6 +22,7 @@ scripts/remote-build.sh
 scripts/remote-desktop.sh 'tests\coexist.ps1' -Ours '.\dist\rhyme-windows-0.1.0.exe' -Stock '..\weasel-0.18.0-installer.exe'
 scripts/remote-desktop.sh 'tests\install-location.ps1' -Ours '.\dist\rhyme-windows-0.1.0.exe'
 scripts/remote-desktop.sh 'tests\shared-data.ps1'
+scripts/remote-desktop.sh 'tests\pipe.ps1'
 scripts/remote-desktop.sh 'tests\typing.ps1'
 scripts/remote-desktop.sh 'tests\appearance.ps1' -Name ours
 scripts/remote-desktop.sh 'tests\settings-apply.ps1'
@@ -45,6 +46,7 @@ scripts/remote-desktop.sh 'tests\latency.ps1'
 - 产品身份集中在 `include/WeaselConstants.h` 和 `include/WeaselIPC.h`，GUID 在 `WeaselTSF/Globals.cpp` 和 `WeaselSetup/imesetup.cpp` 各有一份，要同时修改。合并上游后，检查有没有新增写死的 `Software\Rime`、`weasel.dll` 或 `WeaselServer.exe`。
 - `WEASEL_CODE_NAME` 保持 `Weasel`：万象的脚本用它判断前端。
 - 不给 `UIStyle` 加字段，也不改进程间的消息格式：已打开的程序仍在用旧 DLL，格式对不上时会在用户的程序里弹出错误。
+- 各程序在界面线程中等待服务端回应，没有时限，服务端漏掉一次回应就会让整个程序卡死。`ConnectNamedPipe` 返回 `ERROR_PIPE_CONNECTED` 时连接有效，不能丢弃；服务端发送时持有全局锁，不能调用 `FlushFileBuffers` 等待对方读取。改了管道代码后运行 `tests/pipe.ps1`，合并上游后也要检查这两处。
 - 工程文件的输出名称不改，由安装程序改名。
 - 安装位置由用户选择，程序和测试从 32 位注册表视图的 `WeaselRoot` 读取，不写死 `C:\Program Files`。升级时沿用原位置，更换位置时删除原位置的程序。
 - 安装程序只按文件表删除文件，不使用 `RMDir /r` 和通配符：安装位置由用户选择，其中可能有用户自己的文件。要安装的文件都由 `build.ps1` 放进 `build/package`，文件表从中生成，不手工维护。
